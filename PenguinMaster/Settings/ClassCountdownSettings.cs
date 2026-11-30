@@ -12,7 +12,7 @@ public class ClassCountdownSettings : INotifyPropertyChanged
 {
     private string _countDownName = "下课";
     private string _countDownConnector = "还有";
-    private string _customStringFormat = "%d天%h时%m分%s秒";
+    private string _customStringFormat = "%m分%s秒";
     private Color _fontColor = Color.FromArgb(255, 255, 0, 0);
     private int _fontSize = 16;
     private bool _isCompactModeEnabled;

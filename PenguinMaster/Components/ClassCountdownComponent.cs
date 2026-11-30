@@ -230,12 +230,18 @@ public class ClassCountdownComponent : ComponentBase<ClassCountdownSettings>
             if (delta < TimeSpan.Zero) delta = TimeSpan.Zero;
 
             var s = Settings;
-            var format = s?.CustomStringFormat ?? "%d天%h时%m分%s秒";
+            var format = s?.CustomStringFormat ?? "%m分%s秒";
             var totalTime = end - start;
             var totalSeconds = totalTime.TotalSeconds;
             var progress = totalSeconds <= 0
                 ? 0.0
                 : (s?.IsProgressInverted == true ? delta.TotalSeconds : (now - start).TotalSeconds) / totalSeconds * 100.0;
+
+            // 事件名称按当前时段自动切换：上课中显示「下课」，课间显示「上课」
+            var currentItem = lessonsService.CurrentTimeLayoutItem;
+            var isBreak = currentItem is not null && currentItem != TimeLayoutItem.Empty && currentItem.TimeType == 1;
+            var baseName = s?.CountDownName ?? "下课";
+            _nameText.Text = isBreak ? "上课" : baseName;
 
             DaysLeft = FormatCountdown(format, delta, totalTime, progress);
             Percent = Math.Clamp(progress, 0, 100);
