@@ -1,8 +1,11 @@
 using System.Diagnostics;
 using Avalonia;
+using Avalonia.Animation;
+using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Microsoft.Extensions.Logging;
 using PenguinMaster.Views;
@@ -199,14 +202,52 @@ public sealed class TimedActionController
         return (int)Math.Clamp(Math.Ceiling((state.ShutdownAt - DateTimeOffset.Now).TotalSeconds), 0, int.MaxValue);
     }
 
+    // 进度条满值，与 TimedActionDialog.axaml 中 ProgressBar.Maximum=3000 对应
+    private const double ProgressMaximum = 3000.0;
+
     private static double BuildCountdownProgress(PlanState state)
     {
         if (state.TotalScheduledSeconds <= 0)
         {
-            return 0;
+            return ProgressMaximum;
         }
         var remaining = GetRemainingSeconds(state);
-        return Math.Clamp(remaining * 100.0 / state.TotalScheduledSeconds, 0, 100);
+        return Math.Clamp(remaining * ProgressMaximum / state.TotalScheduledSeconds, 0, ProgressMaximum);
+    }
+
+    /// <summary>
+    /// 用动画把进度条从当前值平滑降到 0，时长等于剩余倒计时（复刻原版 AssignProgressAnimatorAsync）。
+    /// </summary>
+    private static async Task AssignProgressAnimatorAsync(ProgressBar bar, int remainingSeconds, int totalSeconds)
+    {
+        try
+        {
+            var safeTotal = Math.Max(1, totalSeconds);
+            var startValue = Math.Clamp(remainingSeconds * ProgressMaximum / safeTotal, 0, ProgressMaximum);
+            var animation = new Animation
+            {
+                Children =
+                {
+                    new KeyFrame
+                    {
+                        Cue = new Cue(0),
+                        Setters = { new Setter(ProgressBar.ValueProperty, startValue) }
+                    },
+                    new KeyFrame
+                    {
+                        Cue = new Cue(1),
+                        Setters = { new Setter(ProgressBar.ValueProperty, 0.0) }
+                    }
+                },
+                Duration = TimeSpan.FromSeconds(Math.Max(1, remainingSeconds)),
+                FillMode = FillMode.Forward
+            };
+            await animation.RunAsync(bar);
+        }
+        catch
+        {
+            // 动画失败时进度条退回按秒更新
+        }
     }
 
     private static string BuildCountdownText(PlanState state, string verb)
@@ -364,9 +405,13 @@ public sealed class TimedActionController
             {
                 if (!state.AllowMainDialogClose && IsPlanActive(state))
                 {
-                    // 点击标题栏 X：取消整个计时计划（而不是仅关闭窗口）
+                    // 点击标题栏 X：收起到悬浮窗，计划继续（复刻原版行为）
                     e.Cancel = true;
-                    Dispatcher.UIThread.Post(() => Cancel());
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        CloseMainDialog(state);
+                        ShowOrUpdateFloatingWindow(state);
+                    });
                 }
             };
 
@@ -377,13 +422,22 @@ public sealed class TimedActionController
             countdownTimer.Tick += (_, _) =>
             {
                 countdownText.Text = BuildCountdownText(state, _verb);
-                progressBar.Value = BuildCountdownProgress(state);
+                // 进度条由动画器接管，避免每秒赋值打断动画
                 if (!IsPlanActive(state) && !File.Exists(GetMarkerPath()))
                 {
                     CloseMainDialog(state);
                 }
             };
             state.DialogTimer = countdownTimer;
+
+            // 进度条从满值平滑降到 0（默认 100% 开始）
+            lock (StateLock)
+            {
+                _ = AssignProgressAnimatorAsync(
+                    progressBar,
+                    GetRemainingSeconds(state),
+                    state.TotalScheduledSeconds);
+            }
 
             dialog.Closed += (_, _) =>
             {
@@ -481,6 +535,7 @@ public sealed class TimedActionController
             }
         };
         floatWindow.Opened += (_, _) => PinFloatingWindowTopRight(floatWindow);
+        floatWindow.PositionChanged += (_, _) => PinFloatingWindowTopRight(floatWindow);
         floatWindow.Closing += (_, e) =>
         {
             if (!state.AllowFloatingWindowClose && IsPlanActive(state))
@@ -492,7 +547,10 @@ public sealed class TimedActionController
         floatWindow.Closed += (_, _) =>
         {
             timer.Stop();
-            state.FloatingWindow = null;
+            if (ReferenceEquals(state.FloatingWindow, floatWindow))
+            {
+                state.FloatingWindow = null;
+            }
         };
 
         state.FloatingWindow = floatWindow;
