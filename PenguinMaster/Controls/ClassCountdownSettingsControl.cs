@@ -19,7 +19,7 @@ public class ClassCountdownSettingsControl : ComponentBase<ClassCountdownSetting
     {
         var panel = new StackPanel { Spacing = 12, Margin = new Thickness(10) };
 
-        _prefixBox = new TextBox { Width = 200, PlaceholderText = "距离下课" };
+        _prefixBox = new TextBox { Width = 200, Watermark = "距离下课" };
         _prefixBox.TextChanged += (_, _) => Settings.PrefixText = _prefixBox.Text ?? "距离下课";
 
         var prefixPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
