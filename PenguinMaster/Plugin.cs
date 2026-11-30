@@ -1,0 +1,55 @@
+using ClassIsland.Core;
+using ClassIsland.Core.Abstractions;
+using ClassIsland.Core.Abstractions.Services;
+using ClassIsland.Core.Attributes;
+using ClassIsland.Core.Extensions.Registry;
+using ClassIsland.Core.Models.Automation;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using PenguinMaster.Actions;
+using PenguinMaster.Components;
+using PenguinMaster.Controls;
+using PenguinMaster.Services;
+
+namespace PenguinMaster;
+
+/// <summary>
+/// 企鹅大师 ClassIsland 超级插件 入口。
+/// 注册：下课倒计时组件、高级计时关闭应用、高级计时息屏。
+/// </summary>
+[PluginEntrance]
+public class Plugin : PluginBase
+{
+    public override void Initialize(HostBuilderContext context, IServiceCollection services)
+    {
+        // 注册行动（含设置控件）
+        services.AddAction<AdvancedCloseAppsAction, TimedActionSettingsControl>();
+        services.AddAction<AdvancedScreenOffAction, TimedActionSettingsControl>();
+
+        // 注册组件（含设置控件）
+        services.AddComponent<ClassCountdownComponent, ClassCountdownSettingsControl>();
+
+        // 构建自动化行动菜单树
+        var group = new ActionMenuTreeGroup("企鹅大师", "\uE079");
+        group.Children.Add(new ActionMenuTreeItem(
+            "PenguinMaster.AdvancedCloseApps", "高级计时关闭应用", "\uE711"));
+        group.Children.Add(new ActionMenuTreeItem(
+            "PenguinMaster.AdvancedScreenOff", "高级计时息屏", "\uE4D2"));
+        IActionService.ActionMenuTree.Add(group);
+
+        // 订阅应用退出：取消进行中的计时计划
+        AppBase.Current.AppStopping += OnAppStopping;
+    }
+
+    private void OnAppStopping(object? sender, EventArgs e)
+    {
+        try
+        {
+            TimedActionController.CancelAllOnAppStopping();
+        }
+        catch
+        {
+            // ignore
+        }
+    }
+}

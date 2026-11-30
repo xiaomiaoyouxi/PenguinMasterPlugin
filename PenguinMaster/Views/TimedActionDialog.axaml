@@ -1,0 +1,85 @@
+<ci:MyWindow xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ci="http://classisland.tech/schemas/xaml/core"
+             x:Class="PenguinMaster.Views.TimedActionDialog"
+             Width="560"
+             Height="196"
+             WindowStartupLocation="CenterScreen"
+             Topmost="True"
+             CanResize="False"
+             Title="企鹅大师 - 高级计时"
+             ShowAsDialog="True">
+
+    <Border Padding="16" CornerRadius="8"
+            Background="{DynamicResource LayerFillColorAltBrush}">
+        <Grid>
+            <!-- 右上角：很小的取消按钮，白色背景、黑色文字 -->
+            <Button x:Name="CancelButtonElement"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Top"
+                    Width="46"
+                    Height="24"
+                    Padding="0"
+                    FontSize="12"
+                    Background="White"
+                    Foreground="Black"
+                    Content="取消" />
+
+            <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8" Margin="0,4,0,0">
+                <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10">
+                    <ci:FluentIcon Glyph="&#xE4D2;" FontSize="21" FontWeight="SemiBold"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
+                    <TextBlock x:Name="TitleTextBlockElement"
+                               Text="即将执行…"
+                               FontSize="19.5"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+
+                <Border Grid.Row="1" Padding="16" CornerRadius="8"
+                        Background="{DynamicResource SystemFillColorAttentionBackgroundBrush}">
+                    <StackPanel Spacing="10">
+                        <TextBlock x:Name="CountdownTextBlockElement"
+                                   FontSize="18"
+                                   FontWeight="DemiBold"
+                                   Text="倒计时……" />
+                        <ProgressBar x:Name="CountdownProgressBarElement"
+                                     Height="5" Minimum="0" Maximum="3000" Value="3000">
+                            <ProgressBar.Styles>
+                                <Style Selector="ProgressBar">
+                                    <Setter Property="Foreground"
+                                            Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                                </Style>
+                            </ProgressBar.Styles>
+                        </ProgressBar>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Grid.Row="2"
+                           x:Name="HintTextBlockElement"
+                           Text="请及时保存工作或选择其他操作。"
+                           TextWrapping="Wrap"
+                           FontSize="14"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+
+                <!-- 右下角：两个按钮都改成延迟，蓝色背景、白色文字 -->
+                <StackPanel Grid.Row="3" Orientation="Horizontal"
+                            HorizontalAlignment="Right" Spacing="12">
+                    <Button x:Name="ExtendOneMinuteButtonElement"
+                            Height="33"
+                            MinWidth="120"
+                            Background="#FF0078D4"
+                            Foreground="White"
+                            Content="延迟1分钟" />
+                    <Button x:Name="ExtendThreeMinutesButtonElement"
+                            Height="33"
+                            MinWidth="120"
+                            Background="#FF0078D4"
+                            Foreground="White"
+                            Content="延迟3分钟" />
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Border>
+</ci:MyWindow>

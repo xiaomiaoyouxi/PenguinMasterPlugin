@@ -1,0 +1,13 @@
+# .NET 构建产物
+bin/
+obj/
+*.user
+*.suo
+
+# 临时文件
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
+
+# 注意：cipx/ 安装包保留在仓库中，供用户直接下载

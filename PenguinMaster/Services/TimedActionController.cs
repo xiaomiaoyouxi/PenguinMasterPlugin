@@ -1,0 +1,560 @@
+using System.Diagnostics;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Microsoft.Extensions.Logging;
+using PenguinMaster.Views;
+
+namespace PenguinMaster.Services;
+
+/// <summary>
+/// 高级计时行动的共用控制器。
+///
+/// 抽象自 SystemTools 的 AdvancedShutdownAction：
+/// - 用独立 PowerShell 子进程承载计时，宿主退出后计划依然生效；
+/// - 提供倒计时对话框与右上角悬浮提示；
+/// - 支持「延迟1分钟 / 延迟3分钟 / 取消」；
+/// - 到点后执行注入的回调（关闭应用 或 息屏）。
+///
+/// 由于「关闭应用」和「息屏」两项行动共用同一套交互，此处用委托注入差异部分。
+/// </summary>
+public sealed class TimedActionController
+{
+    private const string HostProcessName = "ClassIsland.Desktop";
+
+    private readonly ILogger _logger;
+    private readonly string _verb;              // 例如「关闭应用」「息屏」
+    private readonly string _titleHint;         // 对话框提示
+    private readonly Action _execute;           // 到点执行的动作
+
+    private static readonly object StateLock = new();
+
+    // 两项行动各自持有独立的计划状态，以 actionKey 区分
+    private static readonly Dictionary<string, PlanState> States = new();
+
+    private readonly string _actionKey;
+
+    public TimedActionController(ILogger logger, string actionKey, string verb, string titleHint, Action execute)
+    {
+        _logger = logger;
+        _actionKey = actionKey;
+        _verb = verb;
+        _titleHint = titleHint;
+        _execute = execute;
+
+        lock (StateLock)
+        {
+            if (!States.ContainsKey(actionKey))
+            {
+                States[actionKey] = new PlanState();
+            }
+        }
+    }
+
+    private PlanState State
+    {
+        get
+        {
+            lock (StateLock)
+            {
+                return States[_actionKey];
+            }
+        }
+    }
+
+    /// <summary>启动一次计时计划。</summary>
+    public async Task StartAsync(int minutes)
+    {
+        var safeMinutes = Math.Max(1, minutes);
+        var seconds = checked(safeMinutes * 60);
+
+        lock (StateLock)
+        {
+            var state = State;
+            if (state.AppStoppingHandled != 0)
+            {
+                return;
+            }
+            if (IsPlanActive(state))
+            {
+                return;
+            }
+            StartCountdownProcessUnsafe(state, seconds);
+        }
+
+        EnsureWatchdogRunning();
+        await ShowDialogAsync();
+    }
+
+    /// <summary>宿主退出时取消所有计时计划（供 Plugin.OnAppStopping 调用）。</summary>
+    public static void CancelAllOnAppStopping()
+    {
+        lock (StateLock)
+        {
+            foreach (var state in States.Values)
+            {
+                if (state.AppStoppingHandled != 0)
+                {
+                    continue;
+                }
+                state.AppStoppingHandled = 1;
+                StopCountdownProcessUnsafe(state);
+            }
+        }
+    }
+
+    private static bool IsHostRunning()
+    {
+        try
+        {
+            return Process.GetProcessesByName(HostProcessName).Length > 0;
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
+    private static bool IsPlanActive(PlanState state)
+    {
+        return state.CountdownProcess is { HasExited: false } && state.ShutdownAt > DateTimeOffset.Now;
+    }
+
+    private void StartCountdownProcessUnsafe(PlanState state, int seconds)
+    {
+        var safeSeconds = Math.Max(60, seconds);
+        StopCountdownProcessUnsafe(state);
+
+        try
+        {
+            // 用独立 PowerShell 进程承载计时：即使 ClassIsland 退出，到点仍会执行
+            var command = BuildCountdownCommand(safeSeconds);
+            var psi = new ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                Arguments = $"-NoProfile -NonInteractive -WindowStyle Hidden -Command \"{command}\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden
+            };
+
+            state.CountdownProcess = Process.Start(psi)
+                ?? throw new InvalidOperationException("无法启动计时进程。");
+            state.ShutdownAt = DateTimeOffset.Now.AddSeconds(safeSeconds);
+            state.TotalScheduledSeconds = safeSeconds;
+
+            _logger.LogInformation("[企鹅大师] 已启动「{Verb}」计时：{Seconds} 秒后执行。", _verb, safeSeconds);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "[企鹅大师] 启动「{Verb}」计时进程失败。", _verb);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// 生成计时命令：等待指定秒数后，把「执行委派的标记」写入事件日志。
+    /// 真正的动作由本进程在 watchdog/对话框检测到计划到期时执行；
+    /// 独立进程的作用是确保宿主被关闭后计时信息不丢失（通过标记文件）。
+    /// </summary>
+    private string BuildCountdownCommand(int seconds)
+    {
+        var marker = GetMarkerPath();
+        return $"Start-Sleep -Seconds {seconds}; New-Item -ItemType File -Path '{marker}' -Force | Out-Null";
+    }
+
+    private string GetMarkerPath()
+    {
+        var temp = Path.GetTempPath();
+        var safeKey = _actionKey.Replace('\\', '_').Replace('/', '_');
+        return Path.Combine(temp, $"penguinmaster_{safeKey}_due.flag");
+    }
+
+    private static void StopCountdownProcessUnsafe(PlanState state)
+    {
+        try
+        {
+            if (state.CountdownProcess is { HasExited: false })
+            {
+                state.CountdownProcess.Kill(true);
+            }
+        }
+        catch
+        {
+            // ignore
+        }
+        finally
+        {
+            state.CountdownProcess?.Dispose();
+            state.CountdownProcess = null;
+            state.ShutdownAt = DateTimeOffset.MinValue;
+            state.TotalScheduledSeconds = 0;
+        }
+    }
+
+    private static int GetRemainingSeconds(PlanState state)
+    {
+        return (int)Math.Clamp(Math.Ceiling((state.ShutdownAt - DateTimeOffset.Now).TotalSeconds), 0, int.MaxValue);
+    }
+
+    private static double BuildCountdownProgress(PlanState state)
+    {
+        if (state.TotalScheduledSeconds <= 0)
+        {
+            return 0;
+        }
+        var remaining = GetRemainingSeconds(state);
+        return Math.Clamp(remaining * 100.0 / state.TotalScheduledSeconds, 0, 100);
+    }
+
+    private static string BuildCountdownText(PlanState state, string verb)
+    {
+        var remaining = GetRemainingSeconds(state);
+        return $"距离{verb}还有 {remaining / 60} 分 {remaining % 60:00} 秒";
+    }
+
+    private void EnsureWatchdogRunning()
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            var state = State;
+            if (state.WatchdogTimer != null || !IsPlanActive(state))
+            {
+                return;
+            }
+
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            timer.Tick += (_, _) =>
+            {
+                if (!IsHostRunning())
+                {
+                    // 宿主退出：清理 UI 状态即可，独立进程仍按计划到点写标记
+                    StopAllStates(state, onlyIfInactive: false, closeDialog: true);
+                    return;
+                }
+
+                // 独立进程写完标记 => 计划已到期，执行动作
+                if (File.Exists(GetMarkerPath()))
+                {
+                    try
+                    {
+                        _execute();
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, "[企鹅大师] 执行「{Verb}」失败。", _verb);
+                    }
+                    StopAllStates(state, onlyIfInactive: false, closeDialog: true);
+                    return;
+                }
+
+                if (!IsPlanActive(state))
+                {
+                    StopAllStates(state, onlyIfInactive: true, closeDialog: true);
+                }
+            };
+            state.WatchdogTimer = timer;
+            timer.Start();
+        });
+    }
+
+    private void Extend(int minutes)
+    {
+        var state = State;
+        lock (StateLock)
+        {
+            if (state.AppStoppingHandled != 0 || !IsPlanActive(state))
+            {
+                return;
+            }
+
+            // 清除旧标记，重新计时
+            TryDeleteMarker();
+            var totalSeconds = checked(GetRemainingSeconds(state) + minutes * 60);
+            StartCountdownProcessUnsafe(state, totalSeconds);
+        }
+    }
+
+    private void TryDeleteMarker()
+    {
+        try
+        {
+            var marker = GetMarkerPath();
+            if (File.Exists(marker))
+            {
+                File.Delete(marker);
+            }
+        }
+        catch
+        {
+            // ignore
+        }
+    }
+
+    private void Cancel()
+    {
+        StopAllStates(State, onlyIfInactive: false, closeDialog: true);
+    }
+
+    private void StopAllStates(PlanState state, bool onlyIfInactive, bool closeDialog)
+    {
+        lock (StateLock)
+        {
+            if (onlyIfInactive && IsPlanActive(state))
+            {
+                return;
+            }
+            StopCountdownProcessUnsafe(state);
+            TryDeleteMarker();
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            lock (StateLock)
+            {
+                state.WatchdogTimer?.Stop();
+                state.WatchdogTimer = null;
+            }
+            if (closeDialog)
+            {
+                CloseMainDialog(state);
+                CloseFloatingWindow(state);
+            }
+        });
+    }
+
+    private async Task ShowDialogAsync()
+    {
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            var state = State;
+            if (!IsPlanActive(state))
+            {
+                return;
+            }
+
+            CloseFloatingWindow(state);
+
+            if (state.ActiveDialog is { IsVisible: true })
+            {
+                state.ActiveDialog.Activate();
+                return;
+            }
+
+            var dialog = new TimedActionDialog { CanResize = false };
+            state.ActiveDialog = dialog;
+
+            if (dialog.TitleTextBlock is not null)
+            {
+                dialog.TitleTextBlock.Text = $"即将{_verb}…";
+            }
+            if (dialog.HintTextBlock is not null)
+            {
+                dialog.HintTextBlock.Text = $"即将{_titleHint}，请及时保存工作或选择其他操作。";
+            }
+
+            var countdownText = dialog.CountdownTextBlock
+                ?? throw new InvalidOperationException("CountdownTextBlockElement 未找到");
+            var progressBar = dialog.CountdownProgressBar
+                ?? throw new InvalidOperationException("CountdownProgressBarElement 未找到");
+
+            dialog.Closing += (_, e) =>
+            {
+                if (!state.AllowMainDialogClose && IsPlanActive(state))
+                {
+                    e.Cancel = true;
+                }
+            };
+
+            countdownText.Text = BuildCountdownText(state, _verb);
+            progressBar.Value = BuildCountdownProgress(state);
+
+            var countdownTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            countdownTimer.Tick += (_, _) =>
+            {
+                countdownText.Text = BuildCountdownText(state, _verb);
+                if (!IsPlanActive(state) && !File.Exists(GetMarkerPath()))
+                {
+                    CloseMainDialog(state);
+                }
+            };
+            state.DialogTimer = countdownTimer;
+
+            dialog.Closed += (_, _) =>
+            {
+                countdownTimer.Stop();
+                state.ActiveDialog = null;
+                if (IsPlanActive(state))
+                {
+                    ShowOrUpdateFloatingWindow(state);
+                }
+            };
+
+            // 右上角取消按钮
+            if (dialog.CancelButton is not null)
+            {
+                dialog.CancelButton.Click += (_, _) => Cancel();
+            }
+
+            // 右下角两个延迟按钮
+            if (dialog.ExtendOneMinuteButton is not null)
+            {
+                dialog.ExtendOneMinuteButton.Click += (_, _) =>
+                {
+                    Extend(1);
+                    CloseMainDialog(state);
+                    ShowOrUpdateFloatingWindow(state);
+                };
+            }
+            if (dialog.ExtendThreeMinutesButton is not null)
+            {
+                dialog.ExtendThreeMinutesButton.Click += (_, _) =>
+                {
+                    Extend(3);
+                    CloseMainDialog(state);
+                    ShowOrUpdateFloatingWindow(state);
+                };
+            }
+
+            dialog.Show();
+            dialog.Activate();
+        });
+    }
+
+    private void ShowOrUpdateFloatingWindow(PlanState state)
+    {
+        if (!IsPlanActive(state))
+        {
+            CloseFloatingWindow(state);
+            return;
+        }
+        if (state.FloatingWindow is { IsVisible: true })
+        {
+            return;
+        }
+
+        var tipButton = new Button
+        {
+            Content = BuildCountdownText(state, _verb) + "  点此返回",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            Background = Brushes.Transparent,
+            Foreground = Brushes.White
+        };
+        tipButton.Click += async (_, _) => await ShowDialogAsync();
+
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        timer.Tick += (_, _) =>
+        {
+            if (!IsPlanActive(state))
+            {
+                CloseFloatingWindow(state);
+                return;
+            }
+            tipButton.Content = BuildCountdownText(state, _verb) + "  点此返回";
+        };
+        state.FloatingTimer = timer;
+
+        var floatWindow = new Window
+        {
+            Width = 340,
+            Height = 56,
+            CanResize = false,
+            Topmost = true,
+            ShowInTaskbar = false,
+            WindowDecorations = WindowDecorations.None,
+            Background = Brushes.Transparent,
+            TransparencyLevelHint = [WindowTransparencyLevel.Transparent],
+            Content = new Border
+            {
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(10, 6),
+                Background = new SolidColorBrush(Color.FromArgb(210, 20, 20, 20)),
+                Opacity = 0.88,
+                Child = tipButton
+            }
+        };
+        floatWindow.Opened += (_, _) => PinFloatingWindowTopRight(floatWindow);
+        floatWindow.Closing += (_, e) =>
+        {
+            if (!state.AllowFloatingWindowClose && IsPlanActive(state))
+            {
+                e.Cancel = true;
+                PinFloatingWindowTopRight(floatWindow);
+            }
+        };
+        floatWindow.Closed += (_, _) =>
+        {
+            timer.Stop();
+            state.FloatingWindow = null;
+        };
+
+        state.FloatingWindow = floatWindow;
+        floatWindow.Show();
+        timer.Start();
+    }
+
+    private static void PinFloatingWindowTopRight(Window window)
+    {
+        var screen = window.Screens.ScreenFromWindow(window) ?? window.Screens.Primary;
+        if (screen is null)
+        {
+            return;
+        }
+        var area = screen.WorkingArea;
+        var scaling = Math.Max(0.5, window.RenderScaling);
+        var widthDip = window.Bounds.Width > 0 ? window.Bounds.Width : window.Width;
+        var marginPx = (int)Math.Round(12 * scaling);
+        var widthPx = (int)Math.Round(widthDip * scaling);
+        var x = area.X + area.Width - widthPx - marginPx;
+        var y = area.Y + marginPx;
+        var target = new PixelPoint(Math.Max(area.X, x), Math.Max(area.Y, y));
+        if (window.Position != target)
+        {
+            window.Position = target;
+        }
+    }
+
+    private static void CloseMainDialog(PlanState state)
+    {
+        if (state.ActiveDialog is not { } dialog)
+        {
+            return;
+        }
+        state.DialogTimer?.Stop();
+        state.AllowMainDialogClose = true;
+        dialog.Close();
+        state.AllowMainDialogClose = false;
+        state.ActiveDialog = null;
+    }
+
+    private static void CloseFloatingWindow(PlanState state)
+    {
+        if (state.FloatingWindow is not { } window)
+        {
+            return;
+        }
+        state.FloatingTimer?.Stop();
+        state.AllowFloatingWindowClose = true;
+        window.Close();
+        state.AllowFloatingWindowClose = false;
+        state.FloatingWindow = null;
+    }
+
+    private sealed class PlanState
+    {
+        public Process? CountdownProcess;
+        public DateTimeOffset ShutdownAt = DateTimeOffset.MinValue;
+        public int TotalScheduledSeconds;
+        public DispatcherTimer? WatchdogTimer;
+        public DispatcherTimer? DialogTimer;
+        public DispatcherTimer? FloatingTimer;
+        public TimedActionDialog? ActiveDialog;
+        public Window? FloatingWindow;
+        public bool AllowMainDialogClose;
+        public bool AllowFloatingWindowClose;
+        public int AppStoppingHandled;
+    }
+}

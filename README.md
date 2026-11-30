@@ -1,0 +1,60 @@
+# 企鹅大师Classland超级插件
+
+一款支持最新版本的下课倒计时插件，拥有自动关闭应用、自动熄屏的功能。这个息屏的功能不像其他插件把屏幕变黑一样，而是真正的让希沃白板熄屏。
+
+当前版本：**1.0.0**
+
+## 功能
+
+### 1. 下课倒计时组件
+
+在主界面实时显示距离下课（或课间结束）的时间，格式为 `分:秒`。可配置：
+
+- 前缀文字（默认「距离下课」）
+- 是否显示当前课程名称
+
+时间由 ClassIsland 当前课表与时间表实时计算，跟随主计时器刷新。
+
+### 2. 高级计时关闭应用（自动化行动）
+
+启动后显示倒计时窗口，到点后关闭所有任务栏应用。窗口提供：
+
+- 右上角「取消」按钮（白底黑字）
+- 右下角「延迟1分钟」「延迟3分钟」按钮（蓝底白字）
+
+任务栏应用通过「进程具有可见主窗口」快速识别；系统会跳过 explorer、ClassIsland 自身及关键系统进程。
+
+### 3. 高级计时息屏（自动化行动）
+
+交互与「高级计时关闭应用」一致，到点后让希沃白板**真正熄屏**。
+
+实现原理：临时把当前电源计划的「关闭显示器」超时改为 2 秒并立即应用，让显示器进入硬件级休眠（而非软件黑屏），约 5.5 秒后自动恢复原设置。该逻辑来自项目内 `Assets/息屏.hta` 原始脚本。
+
+> 注意：修改电源计划通常需要管理员权限。请以管理员身份运行 ClassIsland 以保证息屏功能可用。
+
+## 兼容性
+
+- 适配 ClassIsland 2.1.x（已在 2.1.1.0 / 2.1.1.1 / 2.1.2.0 的设计目标下开发）
+- 插件 API 版本：2.1.0.0
+- 目标框架：.NET 10 / Windows x64
+
+## 安装
+
+1. 从 [Releases](https://github.com/xiaomiaoyouxi/PenguinMasterPlugin/releases) 下载 `PenguinMaster.cipx`。
+2. 在 ClassIsland 【应用设置】→【插件】中导入并安装。
+3. 在组件中添加「下课倒计时」；在自动化中添加「高级计时关闭应用」或「高级计时息屏」。
+
+## 从源码构建
+
+```powershell
+dotnet restore PenguinMaster/PenguinMaster.csproj
+dotnet publish PenguinMaster/PenguinMaster.csproj -p:CreateCipx=true -c Release
+```
+
+构建产物位于 `PenguinMaster/cipx/`。推送到 `main` 分支时，GitHub Actions 也会自动构建并上传 CIPX 工件。
+
+## 致谢与许可证
+
+本插件由 WorkBuddy 辅助编写。倒计时对话框机制、独立进程计时、悬浮窗与电源管理逻辑**引用了 [SystemTools（ClassIsland 插件）](https://github.com/Programmer-MrWang/SystemTools) 的代码**，作者为 Programmer-MrWang。
+
+由于 SystemTools 采用 GNU GPLv3 许可证，本项目同样以 **GNU GPLv3** 开源，完整许可证见 [LICENSE](LICENSE)。 Source code of SystemTools is Copyright (C) Programmer-MrWang and licensed under GPLv3.
