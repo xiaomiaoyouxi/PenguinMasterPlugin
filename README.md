@@ -40,9 +40,24 @@
 
 ## 安装
 
+### 方式一：直接导入（推荐）
+
 1. 从 [Releases](https://github.com/xiaomiaoyouxi/PenguinMasterPlugin/releases) 下载 `PenguinMaster.cipx`。
-2. 在 ClassIsland 【应用设置】→【插件】中导入并安装。
+2. 在 ClassIsland 【应用设置】→【插件】点击右上角「···」→ 导入插件（或将 cipx 拖入窗口）安装。
 3. 在组件中添加「下课倒计时」；在自动化中添加「高级计时关闭应用」或「高级计时息屏」。
+
+### 方式二：通过自定义插件源（可在插件市场搜索到）
+
+本插件已提供独立插件源，无需等待官方市场收录：
+
+1. 在 ClassIsland 【应用设置】→【插件】→【管理插件源】→【自定义插件源】中新增一项。
+2. 地址填写：
+
+   ```
+   https://github.com/xiaomiaoyouxi/PenguinMasterPlugin/releases/download/v1.0.0/penguin-index.zip
+   ```
+
+3. 刷新插件源后，即可在插件市场搜索到「企鹅大师」并直接安装。
 
 ## 从源码构建
 
