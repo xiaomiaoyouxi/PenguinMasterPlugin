@@ -364,7 +364,9 @@ public sealed class TimedActionController
             {
                 if (!state.AllowMainDialogClose && IsPlanActive(state))
                 {
+                    // 点击标题栏 X：取消整个计时计划（而不是仅关闭窗口）
                     e.Cancel = true;
+                    Dispatcher.UIThread.Post(() => Cancel());
                 }
             };
 
@@ -375,6 +377,7 @@ public sealed class TimedActionController
             countdownTimer.Tick += (_, _) =>
             {
                 countdownText.Text = BuildCountdownText(state, _verb);
+                progressBar.Value = BuildCountdownProgress(state);
                 if (!IsPlanActive(state) && !File.Exists(GetMarkerPath()))
                 {
                     CloseMainDialog(state);
@@ -420,6 +423,7 @@ public sealed class TimedActionController
 
             dialog.Show();
             dialog.Activate();
+            countdownTimer.Start();
         });
     }
 
