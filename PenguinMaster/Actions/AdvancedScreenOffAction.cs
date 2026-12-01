@@ -29,11 +29,8 @@ public class AdvancedScreenOffAction : ActionBase<TimedActionSettings>
             "screenoff",
             "息屏",
             "让屏幕熄屏",
-            () =>
-            {
-                var ok = ScreenOffService.PerformScreenOff();
-                _logger.LogInformation("[企鹅大师] 息屏执行结果：{Result}", ok ? "成功" : "跳过或失败");
-            });
+            () => { },
+            ActionCommands.ScreenOff());
 
         await controller.StartAsync(minutes);
         await base.OnInvoke();

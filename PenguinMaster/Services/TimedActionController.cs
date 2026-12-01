@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
@@ -30,7 +31,8 @@ public sealed class TimedActionController
     private readonly ILogger _logger;
     private readonly string _verb;              // 例如「关闭应用」「息屏」
     private readonly string _titleHint;         // 对话框提示
-    private readonly Action _execute;           // 到点执行的动作
+    private readonly Action _execute;           // 到点执行的 UI 层回调（可选）
+    private readonly string _actionCommand;     // 到点由独立 PowerShell 进程执行的动作脚本
 
     private static readonly object StateLock = new();
 
@@ -39,13 +41,15 @@ public sealed class TimedActionController
 
     private readonly string _actionKey;
 
-    public TimedActionController(ILogger logger, string actionKey, string verb, string titleHint, Action execute)
+    public TimedActionController(ILogger logger, string actionKey, string verb, string titleHint,
+        Action execute, string actionCommand)
     {
         _logger = logger;
         _actionKey = actionKey;
         _verb = verb;
         _titleHint = titleHint;
         _execute = execute;
+        _actionCommand = actionCommand;
 
         lock (StateLock)
         {
@@ -132,12 +136,16 @@ public sealed class TimedActionController
 
         try
         {
-            // 用独立 PowerShell 进程承载计时：即使 ClassIsland 退出，到点仍会执行
+            // 用独立 PowerShell 进程承载计时：到点后在该进程内直接执行动作，
+            // 脱离 ClassIsland UI 线程，确保到点必然执行（与 SystemTools 原版一致）。
+            // 脚本写入临时 .ps1 再用 -File 执行，避免长命令行/转义及 EncodedCommand 限制。
             var command = BuildCountdownCommand(safeSeconds);
+            var scriptPath = Path.Combine(Path.GetTempPath(), $"penguinmaster_{_actionKey}_timer.ps1");
+            File.WriteAllText(scriptPath, command, Encoding.UTF8);
             var psi = new ProcessStartInfo
             {
                 FileName = "powershell.exe",
-                Arguments = $"-NoProfile -NonInteractive -WindowStyle Hidden -Command \"{command}\"",
+                Arguments = $"-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File \"{scriptPath}\"",
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 WindowStyle = ProcessWindowStyle.Hidden
@@ -158,14 +166,21 @@ public sealed class TimedActionController
     }
 
     /// <summary>
-    /// 生成计时命令：等待指定秒数后，把「执行委派的标记」写入事件日志。
-    /// 真正的动作由本进程在 watchdog/对话框检测到计划到期时执行；
-    /// 独立进程的作用是确保宿主被关闭后计时信息不丢失（通过标记文件）。
+    /// 生成计时命令：等待指定秒数后，在独立 PowerShell 进程内直接执行动作脚本，最后写标记。
+    /// 动作不依赖 ClassIsland 的 UI 线程，确保到点必然执行；标记仅用于 watchdog 做 UI 清理。
     /// </summary>
     private string BuildCountdownCommand(int seconds)
     {
-        var marker = GetMarkerPath();
-        return $"Start-Sleep -Seconds {seconds}; New-Item -ItemType File -Path '{marker}' -Force | Out-Null";
+        var marker = GetMarkerPath().Replace("'", "''");
+        var sb = new StringBuilder();
+        sb.AppendLine("$ErrorActionPreference = 'SilentlyContinue';");
+        sb.AppendLine($"Start-Sleep -Seconds {seconds};");
+        if (!string.IsNullOrWhiteSpace(_actionCommand))
+        {
+            sb.AppendLine(_actionCommand);
+        }
+        sb.AppendLine($"New-Item -ItemType File -Path '{marker}' -Force | Out-Null;");
+        return sb.ToString();
     }
 
     private string GetMarkerPath()
@@ -276,23 +291,21 @@ public sealed class TimedActionController
                     return;
                 }
 
-                // 独立进程写完标记 => 计划已到期，执行动作
+                // 独立进程写完标记 => 动作已在其进程内执行完毕，这里只做 UI 清理
                 if (File.Exists(GetMarkerPath()))
                 {
-                    try
-                    {
-                        _execute();
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, "[企鹅大师] 执行「{Verb}」失败。", _verb);
-                    }
+                    _logger.LogInformation("[企鹅大师]「{Verb}」计时到点，动作已由计时进程执行。", _verb);
                     StopAllStates(state, onlyIfInactive: false, closeDialog: true);
                     return;
                 }
 
                 if (!IsPlanActive(state))
                 {
+                    // 进程已退出但标记尚未写入（极短竞态）：不删标记，交给后续 tick 检测
+                    if (state.CountdownProcess is { HasExited: true })
+                    {
+                        return;
+                    }
                     StopAllStates(state, onlyIfInactive: true, closeDialog: true);
                 }
             };

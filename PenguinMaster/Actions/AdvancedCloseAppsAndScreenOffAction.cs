@@ -29,14 +29,8 @@ public class AdvancedCloseAppsAndScreenOffAction : ActionBase<TimedActionSetting
             "closeapps_screenoff",
             "关闭应用并息屏",
             "关闭所有任务栏应用并让屏幕熄屏",
-            () =>
-            {
-                var (closed, skipped) = TaskbarAppCloser.CloseAllTaskbarApps();
-                _logger.LogInformation("[企鹅大师] 已请求关闭 {Closed} 个任务栏应用（跳过 {Skipped} 个）。", closed, skipped);
-
-                var ok = ScreenOffService.PerformScreenOff();
-                _logger.LogInformation("[企鹅大师] 息屏执行结果：{Result}", ok ? "成功" : "跳过或失败");
-            });
+            () => { },
+            ActionCommands.CloseAppsAndScreenOff());
 
         await controller.StartAsync(minutes);
         await base.OnInvoke();

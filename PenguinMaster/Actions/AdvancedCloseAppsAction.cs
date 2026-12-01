@@ -29,11 +29,8 @@ public class AdvancedCloseAppsAction : ActionBase<TimedActionSettings>
             "closeapps",
             "关闭应用",
             "关闭所有任务栏应用",
-            () =>
-            {
-                var (closed, skipped) = TaskbarAppCloser.CloseAllTaskbarApps();
-                _logger.LogInformation("[企鹅大师] 已请求关闭 {Closed} 个任务栏应用（跳过 {Skipped} 个）。", closed, skipped);
-            });
+            () => { },
+            ActionCommands.CloseApps());
 
         await controller.StartAsync(minutes);
         await base.OnInvoke();
