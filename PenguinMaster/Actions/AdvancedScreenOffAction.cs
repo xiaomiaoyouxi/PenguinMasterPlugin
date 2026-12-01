@@ -7,7 +7,7 @@ using PenguinMaster.Settings;
 namespace PenguinMaster.Actions;
 
 /// <summary>
-/// 高级计时息屏：到点后通过 powercfg 让希沃白板真正熄屏（非软件黑屏）。
+/// 高级计时息屏：到点后通过 powercfg 让屏幕真正熄屏（非软件黑屏）。
 /// 交互逻辑由 TimedActionController 提供（延迟1分钟 / 延迟3分钟 / 取消）。
 /// </summary>
 [ActionInfo("PenguinMaster.AdvancedScreenOff", "高级计时息屏", "\uE4D2", false)]
@@ -28,7 +28,7 @@ public class AdvancedScreenOffAction : ActionBase<TimedActionSettings>
             _logger,
             "screenoff",
             "息屏",
-            "让希沃白板熄屏",
+            "让屏幕熄屏",
             () =>
             {
                 var ok = ScreenOffService.PerformScreenOff();

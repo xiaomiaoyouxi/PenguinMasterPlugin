@@ -449,6 +449,16 @@ public sealed class TimedActionController
                 }
             };
 
+            // 左下角「已阅」：收起到悬浮窗，计划继续
+            if (dialog.ReadButton is not null)
+            {
+                dialog.ReadButton.Click += (_, _) =>
+                {
+                    CloseMainDialog(state);
+                    ShowOrUpdateFloatingWindow(state);
+                };
+            }
+
             // 右上角取消按钮
             if (dialog.CancelButton is not null)
             {

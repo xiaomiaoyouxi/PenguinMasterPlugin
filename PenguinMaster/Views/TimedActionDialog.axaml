@@ -7,7 +7,7 @@
              WindowStartupLocation="CenterScreen"
              Topmost="True"
              CanResize="False"
-             Title="企鹅大师 - 高级计时"
+             Title="Class sland-高级计时"
              ShowAsDialog="True">
 
     <Border Padding="16" CornerRadius="8"
@@ -63,22 +63,31 @@
                            FontSize="14"
                            Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
 
-                <!-- 右下角：两个按钮都改成延迟，蓝色背景、白色文字 -->
-                <StackPanel Grid.Row="3" Orientation="Horizontal"
-                            HorizontalAlignment="Right" Spacing="12">
-                    <Button x:Name="ExtendOneMinuteButtonElement"
+                <!-- 左下角：已阅（点击收起到悬浮窗）；右下角：延迟1分钟/延迟3分钟 -->
+                <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto">
+                    <Button x:Name="ReadButtonElement"
+                            Grid.Column="0"
                             Height="33"
-                            MinWidth="120"
-                            Background="#FF0078D4"
-                            Foreground="White"
-                            Content="延迟1分钟" />
-                    <Button x:Name="ExtendThreeMinutesButtonElement"
-                            Height="33"
-                            MinWidth="120"
-                            Background="#FF0078D4"
-                            Foreground="White"
-                            Content="延迟3分钟" />
-                </StackPanel>
+                            MinWidth="81"
+                            Classes="accent"
+                            IsDefault="True"
+                            Content="已阅" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal"
+                                HorizontalAlignment="Right" Spacing="12">
+                        <Button x:Name="ExtendOneMinuteButtonElement"
+                                Height="33"
+                                MinWidth="120"
+                                Background="#FF0078D4"
+                                Foreground="White"
+                                Content="延迟1分钟" />
+                        <Button x:Name="ExtendThreeMinutesButtonElement"
+                                Height="33"
+                                MinWidth="120"
+                                Background="#FF0078D4"
+                                Foreground="White"
+                                Content="延迟3分钟" />
+                    </StackPanel>
+                </Grid>
             </Grid>
         </Grid>
     </Border>

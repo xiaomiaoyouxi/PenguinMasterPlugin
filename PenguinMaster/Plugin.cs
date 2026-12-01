@@ -25,6 +25,7 @@ public class Plugin : PluginBase
         // 注册行动（含设置控件）
         services.AddAction<AdvancedCloseAppsAction, TimedActionSettingsControl>();
         services.AddAction<AdvancedScreenOffAction, TimedActionSettingsControl>();
+        services.AddAction<AdvancedCloseAppsAndScreenOffAction, TimedActionSettingsControl>();
 
         // 注册组件（含设置控件）
         services.AddComponent<ClassCountdownComponent, ClassCountdownSettingsControl>();
@@ -35,6 +36,8 @@ public class Plugin : PluginBase
             "PenguinMaster.AdvancedCloseApps", "高级计时关闭应用", "\uE711"));
         group.Children.Add(new ActionMenuTreeItem(
             "PenguinMaster.AdvancedScreenOff", "高级计时息屏", "\uE4D2"));
+        group.Children.Add(new ActionMenuTreeItem(
+            "PenguinMaster.AdvancedCloseAppsAndScreenOff", "高级计时关闭应用并息屏", "\uE711"));
         IActionService.ActionMenuTree.Add(group);
 
         // 订阅应用退出：取消进行中的计时计划

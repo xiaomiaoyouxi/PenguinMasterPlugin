@@ -9,7 +9,8 @@ namespace PenguinMaster.Controls;
 
 /// <summary>
 /// 下课倒计时组件设置控件。
-/// 仅包含显示样式设置；倒计时时间由组件自动从课表计算，无需（也不提供）起止时间设置。
+/// 时间完全由课表自动计算，不提供起始/结束日期设置。
+/// 设置项参照原版倒计时组件：倒计时格式、显示内容、强调色、字体大小。
 /// 采用纯代码构建，避免 XAML 编译依赖。
 /// </summary>
 public class ClassCountdownSettingsControl : ComponentBase<ClassCountdownSettings>
@@ -19,21 +20,20 @@ public class ClassCountdownSettingsControl : ComponentBase<ClassCountdownSetting
         var scroll = new ScrollViewer();
         var panel = new StackPanel { Spacing = 4, Margin = new Thickness(12) };
 
-        // 醒目说明：时间自动计算
-        panel.Children.Add(new Border
-        {
-            Background = new SolidColorBrush(Color.FromArgb(255, 230, 244, 255)),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(10),
-            Child = new TextBlock
-            {
-                Text = "距离下课的时间由当前课表自动计算，无需设置开始或结束时间。以下仅调整显示样式。",
-                TextWrapping = TextWrapping.Wrap,
-                Foreground = new SolidColorBrush(Color.FromArgb(255, 0, 90, 158))
-            }
-        });
-
         panel.Children.Add(Section("显示内容", "要在组件上显示的信息"));
+
+        var formatBox = new TextBox { Text = Settings.CustomStringFormat, Width = 240 };
+        formatBox.TextChanged += (_, _) => Settings.CustomStringFormat = formatBox.Text ?? "%d天%h时%m分%s秒";
+        panel.Children.Add(RowSetting("倒计时格式", formatBox));
+
+        var connectorBox = new TextBox { Text = Settings.CountDownConnector, Width = 160 };
+        connectorBox.TextChanged += (_, _) => Settings.CountDownConnector = connectorBox.Text ?? "还有";
+        panel.Children.Add(RowSetting("连接词内容", connectorBox));
+
+        var nameBox = new TextBox { Text = Settings.CountDownName, Width = 160 };
+        nameBox.TextChanged += (_, _) => Settings.CountDownName = nameBox.Text ?? "下课";
+        panel.Children.Add(RowSetting("事件名称", nameBox));
+
         panel.Children.Add(CheckSetting("进度条", "显示进度环或进度条", Settings.ShowProgress,
             v => Settings.ShowProgress = v));
 
@@ -46,13 +46,8 @@ public class ClassCountdownSettingsControl : ComponentBase<ClassCountdownSetting
         modeCombo.SelectionChanged += (_, _) => Settings.ProgressBarMode = modeCombo.SelectedIndex;
         panel.Children.Add(RowSetting("进度条样式", modeCombo));
 
-        panel.Children.Add(CheckSetting("倒计时连接词", "显示连接词（如「还有」）", !Settings.IsCompactModeEnabled,
+        panel.Children.Add(CheckSetting("倒计时连接词", "显示连接词", !Settings.IsCompactModeEnabled,
             v => Settings.IsCompactModeEnabled = !v));
-
-        var connectorBox = new TextBox { Text = Settings.CountDownConnector, Width = 160 };
-        connectorBox.TextChanged += (_, _) => Settings.CountDownConnector = connectorBox.Text ?? "还有";
-        panel.Children.Add(RowSetting("连接词内容", connectorBox));
-
         panel.Children.Add(CheckSetting("进度反向", "进度条从终点向起点填充", Settings.IsProgressInverted,
             v => Settings.IsProgressInverted = v));
 
@@ -66,19 +61,24 @@ public class ClassCountdownSettingsControl : ComponentBase<ClassCountdownSetting
             Settings.IsConnectorColorEmphasized = true;
         };
         panel.Children.Add(RowSetting("字体颜色", colorPicker));
-
-        panel.Children.Add(CheckSetting("进度条使用强调色", "启用后，进度条使用选定的主题色作为主色；否则使用应用主题色。",
+        panel.Children.Add(CheckSetting("进度条使用强调色", "进度条使用选定的主题色作为主色。",
             Settings.UseAccentOnProgressBar, v => Settings.UseAccentOnProgressBar = v));
-
-        panel.Children.Add(CheckSetting("倒计时连接词使用强调颜色", "启用后，倒计时连接词颜色与字体颜色一致，否则为默认颜色。",
+        panel.Children.Add(CheckSetting("倒计时连接词使用强调颜色", "连接词颜色与字体颜色一致。",
             Settings.IsConnectorColorEmphasized, v => Settings.IsConnectorColorEmphasized = v));
 
         panel.Children.Add(new Separator { Margin = new Thickness(0, 10) });
         panel.Children.Add(Section("字体大小", "事件名称和倒计时的字体大小"));
-
         var fontSizeSlider = new Slider { Minimum = 10, Maximum = 40, Value = Settings.FontSize, Width = 220 };
         fontSizeSlider.ValueChanged += (_, e) => Settings.FontSize = (int)Math.Round(e.NewValue);
         panel.Children.Add(RowSetting("字体大小", fontSizeSlider));
+
+        panel.Children.Add(new TextBlock
+        {
+            Text = "格式占位符：%d天 %h时 %m分 %s秒；%D/%H/%M/%S 为总量；%P/%p/%L 为百分比。",
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = Brushes.Gray,
+            Margin = new Thickness(0, 10, 0, 0)
+        });
 
         scroll.Content = panel;
         Content = scroll;
@@ -88,12 +88,7 @@ public class ClassCountdownSettingsControl : ComponentBase<ClassCountdownSetting
     {
         var stack = new StackPanel { Spacing = 2, Margin = new Thickness(0, 8, 0, 4) };
         stack.Children.Add(new TextBlock { Text = title, FontWeight = FontWeight.SemiBold, FontSize = 15 });
-        stack.Children.Add(new TextBlock
-        {
-            Text = description,
-            Foreground = Brushes.Gray,
-            FontSize = 12
-        });
+        stack.Children.Add(new TextBlock { Text = description, Foreground = Brushes.Gray, FontSize = 12 });
         return stack;
     }
 
@@ -105,10 +100,7 @@ public class ClassCountdownSettingsControl : ComponentBase<ClassCountdownSetting
         stack.Children.Add(check);
         stack.Children.Add(new TextBlock
         {
-            Text = description,
-            Foreground = Brushes.Gray,
-            FontSize = 12,
-            Margin = new Thickness(26, 0, 0, 0)
+            Text = description, Foreground = Brushes.Gray, FontSize = 12, Margin = new Thickness(26, 0, 0, 0)
         });
         return stack;
     }
@@ -117,10 +109,8 @@ public class ClassCountdownSettingsControl : ComponentBase<ClassCountdownSetting
     {
         var panel = new StackPanel
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 4)
+            Orientation = Orientation.Horizontal, Spacing = 8,
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 4)
         };
         panel.Children.Add(new TextBlock { Text = label, Width = 180, VerticalAlignment = VerticalAlignment.Center });
         panel.Children.Add(control);

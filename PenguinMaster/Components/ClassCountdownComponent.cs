@@ -230,16 +230,17 @@ public class ClassCountdownComponent : ComponentBase<ClassCountdownSettings>
             if (delta < TimeSpan.Zero) delta = TimeSpan.Zero;
 
             var s = Settings;
-            var format = s?.CustomStringFormat ?? "%m分%s秒";
+            var format = s?.CustomStringFormat ?? "%d天%h时%m分%s秒";
             var totalTime = end - start;
             var totalSeconds = totalTime.TotalSeconds;
             var progress = totalSeconds <= 0
                 ? 0.0
                 : (s?.IsProgressInverted == true ? delta.TotalSeconds : (now - start).TotalSeconds) / totalSeconds * 100.0;
 
-            // 事件名称按当前时段自动切换：上课中显示「下课」，课间显示「上课」
+            // 按当前时段自动切换：上课中显示「下课」，课间显示「上课」
             var currentItem = lessonsService.CurrentTimeLayoutItem;
-            var isBreak = currentItem is not null && currentItem != TimeLayoutItem.Empty && currentItem.TimeType == 1;
+            var isBreak = currentItem is not null
+                && currentItem != TimeLayoutItem.Empty && currentItem.TimeType == 1;
             var baseName = s?.CountDownName ?? "下课";
             _nameText.Text = isBreak ? "上课" : baseName;
 
@@ -252,6 +253,10 @@ public class ClassCountdownComponent : ComponentBase<ClassCountdownSettings>
         }
     }
 
+    /// <summary>
+    /// 时间完全自动从课表计算：上课中取当前课程结束时间，课间取下一节课开始时间。
+    /// 不提供任何手动设置起始/结束日期的能力。
+    /// </summary>
     private (DateTime start, DateTime end) GetTimeRange(DateTime now)
     {
         var lessonsService = _lessonsService!;
@@ -282,7 +287,7 @@ public class ClassCountdownComponent : ComponentBase<ClassCountdownSettings>
             }
         }
 
-        return (now, now);
+        return (today, today.AddDays(1));
     }
 
     private static string FormatCountdown(string format, TimeSpan delta, TimeSpan total, double progress)
