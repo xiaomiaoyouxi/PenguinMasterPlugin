@@ -10,13 +10,27 @@ namespace PenguinMaster.Controls;
 /// <summary>
 /// 下课倒计时组件设置控件。
 /// 时间完全由课表自动计算，不提供起始/结束日期设置。
-/// 设置项参照原版倒计时组件：倒计时格式、显示内容、强调色、字体大小。
-/// 采用纯代码构建，避免 XAML 编译依赖。
+/// 注意：ComponentBase.Settings 由 ClassIsland 在构造之后注入（SettingsInternal），
+/// 因此所有对 Settings 的访问必须延迟到 AttachedToVisualTree 之后，否则构造函数里会 NRE
+/// 导致设置页永远显示「加载中」。
 /// </summary>
 public class ClassCountdownSettingsControl : ComponentBase<ClassCountdownSettings>
 {
+    private bool _built;
+
     public ClassCountdownSettingsControl()
     {
+        // 构造函数里不能访问 Settings —— 此时 SettingsInternal 尚未注入。
+        // 仅挂接事件，等控件被附加到可视树（Settings 已就绪）再构建 UI。
+        AttachedToVisualTree += (_, _) => BuildUI();
+    }
+
+    private void BuildUI()
+    {
+        if (_built) return;
+        if (Settings is null) return;
+        _built = true;
+
         var scroll = new ScrollViewer();
         var panel = new StackPanel { Spacing = 4, Margin = new Thickness(12) };
 
@@ -115,10 +129,5 @@ public class ClassCountdownSettingsControl : ComponentBase<ClassCountdownSetting
         panel.Children.Add(new TextBlock { Text = label, Width = 180, VerticalAlignment = VerticalAlignment.Center });
         panel.Children.Add(control);
         return panel;
-    }
-
-    protected override void OnInitialized()
-    {
-        base.OnInitialized();
     }
 }

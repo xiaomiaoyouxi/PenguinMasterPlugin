@@ -1,0 +1,27 @@
+<hta:application
+    applicationname="PenguinMaster"
+    border="none"
+    caption="no"
+    sysmenu="no"
+    scroll="no"
+    windowstate="hide"
+    showintaskbar="no"
+    singleinstance="no">
+<html>
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=gb2312">
+<script language="vbscript">
+' 无窗口、无等待：打开即关闭所有任务栏应用
+Sub Window_OnLoad
+    On Error Resume Next
+    Dim sh, psCmd
+    Set sh = CreateObject("WScript.Shell")
+    psCmd = "powershell -NoProfile -WindowStyle Hidden -Command ""$trayList = @('DingTalk','WeChat','WXWork','EasiNote'); Get-Process | Where-Object { ($_.MainWindowTitle -ne '') -or ($_.Name -in $trayList) } | Where-Object { $_.Name -notin @('explorer','mshta','classland','ClassIsland','ClassIsland.Desktop','powershell','pwsh') -and $_.Name -notlike '*seewo*' } | Stop-Process -Force -ErrorAction SilentlyContinue"""
+    sh.Run psCmd, 0, False
+    Set sh = Nothing
+    self.close
+End Sub
+</script>
+</head>
+<body></body>
+</html>
