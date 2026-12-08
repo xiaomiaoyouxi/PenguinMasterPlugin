@@ -22,7 +22,7 @@ public class AdvancedScreenOffAction : ActionBase<TimedActionSettings>
 
     protected override async Task OnInvoke()
     {
-        var minutes = Math.Max(1, Settings?.Minutes ?? 2);
+        var seconds = Settings?.ToSeconds() ?? 120;
 
         var controller = new TimedActionController(
             _logger,
@@ -32,7 +32,7 @@ public class AdvancedScreenOffAction : ActionBase<TimedActionSettings>
             () => { },
             ActionCommands.ScreenOff());
 
-        await controller.StartAsync(minutes);
+        await controller.StartAsync(seconds);
         await base.OnInvoke();
     }
 }

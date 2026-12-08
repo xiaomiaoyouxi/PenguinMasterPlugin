@@ -16,7 +16,7 @@ Sub Window_OnLoad
     On Error Resume Next
     Dim sh, psCmd
     Set sh = CreateObject("WScript.Shell")
-    psCmd = "powershell -NoProfile -WindowStyle Hidden -Command ""$trayList = @('DingTalk','WeChat','WXWork','EasiNote'); Get-Process | Where-Object { ($_.MainWindowTitle -ne '') -or ($_.Name -in $trayList) } | Where-Object { $_.Name -notin @('explorer','mshta','classland','ClassIsland','ClassIsland.Desktop','powershell','pwsh') -and $_.Name -notlike '*seewo*' } | Stop-Process -Force -ErrorAction SilentlyContinue"""
+    psCmd = "powershell -NoProfile -WindowStyle Hidden -Command ""$trayList = @('DingTalk','WeChat','WXWork','EasiNote','explorer'); Get-Process | Where-Object { ($_.MainWindowTitle -ne '') -or ($_.Name -in $trayList) } | Where-Object { $_.Name -notin @('mshta','classland','ClassIsland','ClassIsland.Desktop','powershell','pwsh') -and $_.Name -notlike '*seewo*' } | Stop-Process -Force -ErrorAction SilentlyContinue"""
     sh.Run psCmd, 0, False
     Set sh = Nothing
     self.close

@@ -71,11 +71,10 @@ public sealed class TimedActionController
         }
     }
 
-    /// <summary>启动一次计时计划。</summary>
-    public async Task StartAsync(int minutes)
+    /// <summary>启动一次计时计划（单位：秒）。</summary>
+    public async Task StartAsync(int seconds)
     {
-        var safeMinutes = Math.Max(1, minutes);
-        var seconds = checked(safeMinutes * 60);
+        var safeSeconds = Math.Max(1, seconds);
 
         lock (StateLock)
         {
@@ -88,7 +87,7 @@ public sealed class TimedActionController
             {
                 return;
             }
-            StartCountdownProcessUnsafe(state, seconds);
+            StartCountdownProcessUnsafe(state, safeSeconds);
         }
 
         EnsureWatchdogRunning();
@@ -131,7 +130,7 @@ public sealed class TimedActionController
 
     private void StartCountdownProcessUnsafe(PlanState state, int seconds)
     {
-        var safeSeconds = Math.Max(60, seconds);
+        var safeSeconds = Math.Max(1, seconds);
         StopCountdownProcessUnsafe(state);
 
         try

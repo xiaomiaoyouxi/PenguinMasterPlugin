@@ -44,6 +44,32 @@ public static class ActionCommands
         return sb.ToString();
     }
 
+    /// <summary>立即运行指定 HTA（无等待，供「立即」行动调用）。</summary>
+    public static void RunHtaNow(string name)
+    {
+        try
+        {
+            var path = HtaPath(name);
+            if (!File.Exists(path)) return;
+            var psi = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "mshta.exe",
+                Arguments = $"\"{path}\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden
+            };
+            System.Diagnostics.Process.Start(psi);
+        }
+        catch
+        {
+            // 静默失败
+        }
+    }
+
+    public static void CloseAppsNow() => RunHtaNow(CloseHta);
+    public static void ScreenOffNow() => RunHtaNow(ScreenOffHta);
+
     /// <summary>
     /// 关闭应用并息屏：先运行 关闭.hta，5 秒后再运行 息屏.hta。
     /// mshta 启动的 HTA 本身无等待无窗口，打开即执行。

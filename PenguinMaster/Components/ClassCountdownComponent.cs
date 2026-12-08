@@ -23,7 +23,7 @@ namespace PenguinMaster.Components;
     "A7F3C2D1-5E48-4B90-9A63-1D2E4F7B8C05",
     "下课倒计时",
     "\uE4D2",
-    "实时显示距离下课的时间（复刻原版倒计时设置）"
+    "实时显示距离下课的时间"
 )]
 public class ClassCountdownComponent : ComponentBase<ClassCountdownSettings>
 {

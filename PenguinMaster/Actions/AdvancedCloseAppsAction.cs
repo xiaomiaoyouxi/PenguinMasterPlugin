@@ -22,7 +22,7 @@ public class AdvancedCloseAppsAction : ActionBase<TimedActionSettings>
 
     protected override async Task OnInvoke()
     {
-        var minutes = Math.Max(1, Settings?.Minutes ?? 2);
+        var seconds = Settings?.ToSeconds() ?? 120;
 
         var controller = new TimedActionController(
             _logger,
@@ -32,7 +32,7 @@ public class AdvancedCloseAppsAction : ActionBase<TimedActionSettings>
             () => { },
             ActionCommands.CloseApps());
 
-        await controller.StartAsync(minutes);
+        await controller.StartAsync(seconds);
         await base.OnInvoke();
     }
 }
