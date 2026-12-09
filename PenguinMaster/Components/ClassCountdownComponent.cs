@@ -192,21 +192,23 @@ public class ClassCountdownComponent : ComponentBase<ClassCountdownSettings>
         var s = Settings;
         if (s is null) return;
 
-        var emphasis = new SolidColorBrush(s.FontColor);
+        var nameBrush = new SolidColorBrush(s.FontColor);
         _nameText.Text = s.CountDownName;
-        _nameText.Foreground = emphasis;
+        _nameText.Foreground = nameBrush;
         _nameText.FontSize = s.FontSize;
-        _valueText.Foreground = emphasis;
+
+        // 三个元素颜色独立设置
+        _valueText.Foreground = new SolidColorBrush(s.ValueColor);
         _valueText.FontSize = s.FontSize;
 
         _prefixText.IsVisible = !s.IsCompactModeEnabled;
         _connectorText.IsVisible = !s.IsCompactModeEnabled;
         _connectorText.Text = s.CountDownConnector;
-        _connectorText.Foreground = s.IsConnectorColorEmphasized ? emphasis : Brushes.Gray;
+        _connectorText.Foreground = new SolidColorBrush(s.ConnectorColor);
 
-        var accent = s.UseAccentOnProgressBar ? emphasis : new SolidColorBrush(Color.FromArgb(255, 0, 120, 212));
-        _progressArc.Stroke = accent;
-        _progressBar.Foreground = accent;
+        var progressBrush = new SolidColorBrush(s.ProgressColor);
+        _progressArc.Stroke = progressBrush;
+        _progressBar.Foreground = progressBrush;
 
         _circleRoot.IsVisible = s.ShowProgress && s.ProgressBarMode == 0;
         _progressBar.IsVisible = s.ShowProgress && s.ProgressBarMode == 1;

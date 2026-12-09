@@ -66,19 +66,23 @@ public class ClassCountdownSettingsControl : ComponentBase<ClassCountdownSetting
             v => Settings.IsProgressInverted = v));
 
         panel.Children.Add(new Separator { Margin = new Thickness(0, 10) });
-        panel.Children.Add(Section("强调色", "事件名称和倒计时的字体颜色"));
+        panel.Children.Add(Section("颜色", "各元素颜色可分别设置"));
 
-        var colorPicker = new ColorPicker { Color = Settings.FontColor, Width = 120 };
-        colorPicker.ColorChanged += (_, e) =>
-        {
-            Settings.FontColor = e.NewColor;
-            Settings.IsConnectorColorEmphasized = true;
-        };
-        panel.Children.Add(RowSetting("字体颜色", colorPicker));
-        panel.Children.Add(CheckSetting("进度条使用强调色", "进度条使用选定的主题色作为主色。",
-            Settings.UseAccentOnProgressBar, v => Settings.UseAccentOnProgressBar = v));
-        panel.Children.Add(CheckSetting("倒计时连接词使用强调颜色", "连接词颜色与字体颜色一致。",
-            Settings.IsConnectorColorEmphasized, v => Settings.IsConnectorColorEmphasized = v));
+        var nameColorPicker = new ColorPicker { Color = Settings.FontColor, Width = 120 };
+        nameColorPicker.ColorChanged += (_, e) => Settings.FontColor = e.NewColor;
+        panel.Children.Add(RowSetting("事件名称颜色", nameColorPicker));
+
+        var connectorColorPicker = new ColorPicker { Color = Settings.ConnectorColor, Width = 120 };
+        connectorColorPicker.ColorChanged += (_, e) => Settings.ConnectorColor = e.NewColor;
+        panel.Children.Add(RowSetting("倒计时连接词颜色", connectorColorPicker));
+
+        var progressColorPicker = new ColorPicker { Color = Settings.ProgressColor, Width = 120 };
+        progressColorPicker.ColorChanged += (_, e) => Settings.ProgressColor = e.NewColor;
+        panel.Children.Add(RowSetting("倒计时进度条颜色", progressColorPicker));
+
+        var valueColorPicker = new ColorPicker { Color = Settings.ValueColor, Width = 120 };
+        valueColorPicker.ColorChanged += (_, e) => Settings.ValueColor = e.NewColor;
+        panel.Children.Add(RowSetting("倒计时数值颜色", valueColorPicker));
 
         panel.Children.Add(new Separator { Margin = new Thickness(0, 10) });
         panel.Children.Add(Section("字体大小", "事件名称和倒计时的字体大小"));

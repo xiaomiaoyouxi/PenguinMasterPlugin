@@ -28,6 +28,8 @@ public class TimedActionSettings
         };
         set
         {
+            // 旧配置反序列化时走这里，记录原本的分钟值供 ToSeconds 兼容
+            if (value > 0) MinutesLegacy = value;
             if (Unit == 1) Value = value;
         }
     }
@@ -37,6 +39,15 @@ public class TimedActionSettings
     /// </summary>
     public int ToSeconds()
     {
+        // 兼容旧配置：旧格式只有 Minutes 字段，反序列化后 Value=0 且 Unit=0(秒)，
+        // 若不处理会得到「1 秒」导致倒计时瞬间结束、看起来毫无反应。
+        // 此时按旧语义「分钟」换算。
+        if (Value <= 0)
+        {
+            var legacyMinutes = Math.Max(1, MinutesLegacy);
+            return legacyMinutes * 60;
+        }
+
         var v = Math.Max(1, Value);
         var seconds = Unit switch
         {
@@ -46,4 +57,7 @@ public class TimedActionSettings
         };
         return Math.Max(1, seconds);
     }
+
+    /// <summary>旧配置里反序列化的分钟值（新格式下 Minutes getter 依赖 Unit，故单独保存）。</summary>
+    private int MinutesLegacy { get; set; } = 2;
 }

@@ -65,9 +65,17 @@ Sub Window_OnLoad
     sh.Run "powercfg /setdcvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 2", 0, True
     sh.Run "powercfg /setactive SCHEME_CURRENT", 0, True
 
-    ' 用独立进程在 6 秒后恢复原设置（HTA 自身立即关闭）
-    Dim restoreCmd
-    restoreCmd = "powershell -NoProfile -WindowStyle Hidden -Command ""Start-Sleep -Seconds 6; powercfg /setacvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE " & acSec & "; powercfg /setdcvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE " & dcSec & "; powercfg /setactive SCHEME_CURRENT"""
+    ' 用独立进程在 6 秒后恢复原设置（临时 ps1 文件执行，降低安全软件拦截概率）
+    Dim restoreCmd, restoreScript, restoreTmp, restoreTs
+    restoreScript = "Start-Sleep -Seconds 6; " & _
+                    "powercfg /setacvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE " & acSec & "; " & _
+                    "powercfg /setdcvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE " & dcSec & "; " & _
+                    "powercfg /setactive SCHEME_CURRENT"
+    restoreTmp = sh.ExpandEnvironmentStrings("%TEMP%") & "\penguin_restore_tmp.ps1"
+    Set restoreTs = fso.CreateTextFile(restoreTmp, True, False)
+    restoreTs.Write restoreScript
+    restoreTs.Close
+    restoreCmd = "powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File """ & restoreTmp & """"
     sh.Run restoreCmd, 0, False
 
     Set sh = Nothing

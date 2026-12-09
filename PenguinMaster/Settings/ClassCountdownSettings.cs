@@ -15,6 +15,9 @@ public class ClassCountdownSettings : INotifyPropertyChanged
     private string _countDownConnector = "还有";
     private string _customStringFormat = "%d天%h时%m分%s秒";
     private Color _fontColor = Color.FromArgb(255, 255, 0, 0);
+    private Color _connectorColor = Color.FromArgb(255, 128, 128, 128);
+    private Color _progressColor = Color.FromArgb(255, 0, 120, 212);
+    private Color _valueColor = Color.FromArgb(255, 255, 0, 0);
     private int _fontSize = 16;
     private bool _isCompactModeEnabled;
     private bool _isConnectorColorEmphasized;
@@ -41,10 +44,32 @@ public class ClassCountdownSettings : INotifyPropertyChanged
         set => Set(ref _customStringFormat, value ?? string.Empty);
     }
 
+    /// <summary>事件名称颜色。</summary>
     public Color FontColor
     {
         get => _fontColor;
         set => Set(ref _fontColor, value);
+    }
+
+    /// <summary>倒计时连接词颜色。</summary>
+    public Color ConnectorColor
+    {
+        get => _connectorColor;
+        set => Set(ref _connectorColor, value);
+    }
+
+    /// <summary>倒计时进度条/进度环颜色。</summary>
+    public Color ProgressColor
+    {
+        get => _progressColor;
+        set => Set(ref _progressColor, value);
+    }
+
+    /// <summary>倒计时数值颜色。</summary>
+    public Color ValueColor
+    {
+        get => _valueColor;
+        set => Set(ref _valueColor, value);
     }
 
     public int FontSize

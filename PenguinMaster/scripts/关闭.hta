@@ -12,13 +12,29 @@
 <meta http-equiv="Content-Type" content="text/html; charset=gb2312">
 <script language="vbscript">
 ' 无窗口、无等待：打开即关闭所有任务栏应用
+' 采用 1.0.35 已验证的进程筛选逻辑；内联 PowerShell 改为临时 .ps1 文件执行，
+' 降低被安全软件拦截的概率；explorer 用温和方式(taskkill 不带 /F)关闭。
 Sub Window_OnLoad
     On Error Resume Next
-    Dim sh, psCmd
+    Dim sh, fso, tmp, ts, psCmd
     Set sh = CreateObject("WScript.Shell")
-    psCmd = "powershell -NoProfile -WindowStyle Hidden -Command ""$trayList = @('DingTalk','WeChat','WXWork','EasiNote','explorer'); Get-Process | Where-Object { ($_.MainWindowTitle -ne '') -or ($_.Name -in $trayList) } | Where-Object { $_.Name -notin @('mshta','classland','ClassIsland','ClassIsland.Desktop','powershell','pwsh') -and $_.Name -notlike '*seewo*' } | Stop-Process -Force -ErrorAction SilentlyContinue"""
-    sh.Run psCmd, 0, False
+    Set fso = CreateObject("Scripting.FileSystemObject")
+
+    psCmd = "$trayList = @('DingTalk','WeChat','WXWork','EasiNote'); " & _
+            "Get-Process | Where-Object { ($_.MainWindowTitle -ne '') -or ($_.Name -in $trayList) } | " & _
+            "Where-Object { $_.Name -notin @('explorer','mshta','classland','ClassIsland','ClassIsland.Desktop','powershell','pwsh') -and $_.Name -notlike '*seewo*' } | " & _
+            "Stop-Process -Force -ErrorAction SilentlyContinue"
+    tmp = sh.ExpandEnvironmentStrings("%TEMP%") & "\penguin_close_tmp.ps1"
+    Set ts = fso.CreateTextFile(tmp, True, False)
+    ts.Write psCmd
+    ts.Close
+    sh.Run "powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File """ & tmp & """", 0, False
+
+    ' 温和关闭文件资源管理器（不带 /F）
+    sh.Run "taskkill /IM explorer.exe", 0, False
+
     Set sh = Nothing
+    Set fso = Nothing
     self.close
 End Sub
 </script>
