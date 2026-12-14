@@ -10,6 +10,8 @@ using PenguinMaster.Actions;
 using PenguinMaster.Components;
 using PenguinMaster.Controls;
 using PenguinMaster.Services;
+using PenguinMaster.Triggers;
+using PenguinMaster.Views;
 
 namespace PenguinMaster;
 
@@ -30,8 +32,15 @@ public class Plugin : PluginBase
         services.AddAction<ImmediateScreenOffAction>();
         services.AddAction<AdvancedReminderAction, AdvancedReminderSettingsControl>();
 
+        // 注册监测类型触发器
+        services.AddTrigger<SecondsToClassEndTrigger, CountdownReminderSettingsControl>();
+        services.AddTrigger<SecondsToNextClassTrigger, CountdownReminderSettingsControl>();
+
         // 注册组件（含设置控件）
         services.AddComponent<ClassCountdownComponent, ClassCountdownSettingsControl>();
+
+        // 注册企鹅大师设置页（版本更新公告）
+        services.AddSettingsPage<PenguinMasterSettingsPage>();
 
         // 构建自动化行动菜单树
         var group = new ActionMenuTreeGroup("企鹅大师", "\uE079");

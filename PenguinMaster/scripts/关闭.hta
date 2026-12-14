@@ -1,10 +1,9 @@
 <hta:application
     applicationname="企鹅大师智能管理系统"
-    border="none"
-    caption="no"
+    border="thin"
+    caption="yes"
     sysmenu="no"
     scroll="no"
-    windowstate="hide"
     showintaskbar="no"
     singleinstance="no">
 <html>
@@ -15,6 +14,9 @@
 ' 核心命令完全照搬桌面原版（对希沃有效）。
 Sub Window_OnLoad
     On Error Resume Next
+    ' 缩到最小并移到角落，避免闪现干扰（保留可见以确保 onload 可靠触发）
+    window.resizeTo 1, 1
+    window.moveTo 0, 0
     Dim sh
     Set sh = CreateObject("WScript.Shell")
 

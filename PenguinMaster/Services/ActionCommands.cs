@@ -23,7 +23,7 @@ public static class ActionCommands
     private static string RunHta(string name)
     {
         var path = HtaPath(name).Replace("'", "''");
-        return $"Start-Process -FilePath 'mshta.exe' -ArgumentList '\"{path}\"' -WindowStyle Hidden | Out-Null;";
+        return $"Start-Process -FilePath 'mshta.exe' -ArgumentList '\"{path}\"' | Out-Null;";
     }
 
     /// <summary>关闭所有任务栏应用：运行 关闭.hta。</summary>
@@ -55,9 +55,7 @@ public static class ActionCommands
             {
                 FileName = "mshta.exe",
                 Arguments = $"\"{path}\"",
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden
+                UseShellExecute = true   // 中文路径需经 Shell 解析，确保可靠启动
             };
             System.Diagnostics.Process.Start(psi);
         }

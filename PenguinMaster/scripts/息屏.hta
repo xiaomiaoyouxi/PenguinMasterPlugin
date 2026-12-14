@@ -1,10 +1,9 @@
 <hta:application
     applicationname="企鹅大师智能管理系统"
-    border="none"
-    caption="no"
+    border="thin"
+    caption="yes"
     sysmenu="no"
     scroll="no"
-    windowstate="hide"
     showintaskbar="no"
     singleinstance="no">
 <html>
@@ -19,6 +18,9 @@ originalDC = ""
 
 Sub Window_OnLoad
     On Error Resume Next
+    ' 缩到最小并移到角落，避免闪现干扰（保留可见以确保 onload 可靠触发）
+    window.resizeTo 1, 1
+    window.moveTo 0, 0
     Dim sh, fso, tempFile, ts, output, re, matches, acSec, dcSec
     Set sh = CreateObject("WScript.Shell")
     Set fso = CreateObject("Scripting.FileSystemObject")

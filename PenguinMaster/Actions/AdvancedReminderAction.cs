@@ -23,6 +23,7 @@ public class AdvancedReminderAction : ActionBase<AdvancedReminderSettings>
             Effect = settings.Effect,
             BackgroundColor = settings.BackgroundColor,
             TextColor = settings.TextColor,
+            FontFamily = settings.FontFamily,
             FontSize = settings.FontSize,
             Position = settings.Position
         };

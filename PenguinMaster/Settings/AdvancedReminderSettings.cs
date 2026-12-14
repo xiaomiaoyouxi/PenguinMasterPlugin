@@ -22,9 +22,12 @@ public class AdvancedReminderSettings
     /// <summary>文字颜色。</summary>
     public Color TextColor { get; set; } = Color.FromArgb(255, 255, 255, 255);
 
+    /// <summary>字体名称。空字符串表示系统默认。</summary>
+    public string FontFamily { get; set; } = "Microsoft YaHei";
+
     /// <summary>字体大小（体型大小）。</summary>
     public int FontSize { get; set; } = 28;
 
-    /// <summary>提醒位置：0-屏幕上方(避开主界面) 1-屏幕下方。</summary>
+    /// <summary>提醒位置：0-屏幕上方 1-屏幕下方 2-屏幕左侧 3-屏幕右侧。</summary>
     public int Position { get; set; } = 0;
 }
