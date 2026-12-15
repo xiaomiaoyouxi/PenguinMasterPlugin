@@ -20,6 +20,15 @@ public class AdvancedReminderSettingsControl : ActionSettingsControlBase<Advance
         ("Segoe UI", "Segoe UI"), ("系统默认", "")
     };
 
+    // 官方 Segoe Fluent Icons 图标（ClassIsland 内置字体），显示在圆圈内
+    public static readonly (string Label, string Glyph)[] Icons =
+    {
+        ("企鹅大师（默认）", "default"), ("警示", "\uE7BA"), ("闹钟", "\uE823"),
+        ("铃铛", "\uE91C"), ("信息", "\uE696"), ("成功", "\uE73D"),
+        ("失败", "\uE711"), ("书本", "\uE8A1"), ("星光", "\uE734"),
+        ("雨伞", "\uE820"), ("苹果", "\uE44D"), ("篮球", "\uE421")
+    };
+
     private TextBox _textBox = null!;
     private NumericUpDown _duration = null!;
     private NumericUpDown _showAnim = null!;
@@ -32,7 +41,7 @@ public class AdvancedReminderSettingsControl : ActionSettingsControlBase<Advance
     private ComboBox _position = null!;
     private CheckBox _shrinkIn = null!;
     private CheckBox _shrinkOut = null!;
-    private TextBox _iconPath = null!;
+    private ComboBox _iconCombo = null!;
     private NumericUpDown _iconSize = null!;
     private ComboBox _contentEffect = null!;
     private bool _loaded;
@@ -78,10 +87,10 @@ public class AdvancedReminderSettingsControl : ActionSettingsControlBase<Advance
         panel.Children.Add(_shrinkIn);
         _shrinkOut = new CheckBox { Content = "弹出时也缩小成圆圈" };
         panel.Children.Add(_shrinkOut);
-        _iconPath = new TextBox { Width = 300, Watermark = "留空使用插件默认图标" };
-        panel.Children.Add(Row("圆圈图标路径", _iconPath));
-        _iconSize = Num(16m, 256m, 8m, 100);
-        panel.Children.Add(Row("圆圈图标大小", _iconSize));
+        _iconCombo = new ComboBox { Width = 200, ItemsSource = Icons.Select(i => i.Label).ToArray(), SelectedIndex = 0 };
+        panel.Children.Add(Row("圆圈图标", _iconCombo));
+        _iconSize = Num(16m, 72m, 2m, 100);
+        panel.Children.Add(Row("圆圈图标大小（不超过字体大小）", _iconSize));
         _contentEffect = new ComboBox { Width = 160, ItemsSource = new[] { "打字机", "渐显渐出" } };
         panel.Children.Add(Row("圆圈展开后内容效果", _contentEffect));
 
@@ -100,8 +109,18 @@ public class AdvancedReminderSettingsControl : ActionSettingsControlBase<Advance
         _position.SelectionChanged += (_, _) => { if (_loaded) Settings.Position = _position.SelectedIndex; };
         _shrinkIn.IsCheckedChanged += (_, _) => { if (_loaded) Settings.ShrinkToCircle = _shrinkIn.IsChecked == true; };
         _shrinkOut.IsCheckedChanged += (_, _) => { if (_loaded) Settings.ShrinkOnExit = _shrinkOut.IsChecked == true; };
-        _iconPath.TextChanged += (_, _) => { if (_loaded) Settings.IconPath = _iconPath.Text ?? string.Empty; };
-        _iconSize.ValueChanged += (_, _) => { if (_loaded) Settings.IconSize = (int)ClampD(_iconSize.Value, 16, 256, 64); };
+        _iconCombo.SelectionChanged += (_, _) =>
+        {
+            if (!_loaded) return;
+            var i = Math.Clamp(_iconCombo.SelectedIndex, 0, Icons.Length - 1);
+            Settings.IconGlyph = Icons[i].Glyph;
+        };
+        _iconSize.ValueChanged += (_, _) =>
+        {
+            if (!_loaded) return;
+            var max = Math.Max(16, Settings.FontSize);
+            Settings.IconSize = (int)ClampD(_iconSize.Value, 16, max, Math.Min(64, max));
+        };
         _contentEffect.SelectionChanged += (_, _) => { if (_loaded) Settings.ContentEffect = _contentEffect.SelectedIndex; };
     }
 
@@ -127,7 +146,7 @@ public class AdvancedReminderSettingsControl : ActionSettingsControlBase<Advance
             s.Position = d.ReminderPosition;
             s.ShrinkToCircle = d.ReminderShrinkToCircle;
             s.ShrinkOnExit = d.ReminderShrinkOnExit;
-            s.IconPath = d.ReminderIconPath;
+            s.IconGlyph = d.ReminderIconGlyph;
             s.IconSize = d.ReminderIconSize;
             s.ContentEffect = d.ReminderContentEffect;
             s.UsesDefaults = false;
@@ -145,8 +164,11 @@ public class AdvancedReminderSettingsControl : ActionSettingsControlBase<Advance
         _position.SelectedIndex = Math.Clamp(s.Position, 0, 3);
         _shrinkIn.IsChecked = s.ShrinkToCircle;
         _shrinkOut.IsChecked = s.ShrinkOnExit;
-        _iconPath.Text = s.IconPath;
-        _iconSize.Value = Math.Clamp(s.IconSize, 16, 256);
+        var iconIdx = Array.FindIndex(Icons, i => i.Glyph == (s.IconGlyph ?? string.Empty));
+        _iconCombo.SelectedIndex = iconIdx >= 0 ? iconIdx : 0;
+        var iconMax = Math.Max(16, Math.Min(72, s.FontSize));
+        _iconSize.Maximum = iconMax;
+        _iconSize.Value = Math.Clamp(s.IconSize, 16, iconMax);
         _contentEffect.SelectedIndex = Math.Clamp(s.ContentEffect, 0, 1);
     }
 

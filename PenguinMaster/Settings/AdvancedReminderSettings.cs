@@ -43,8 +43,8 @@ public class AdvancedReminderSettings
     /// <summary>弹出（消失）时缩小成圆圈。</summary>
     public bool ShrinkOnExit { get; set; } = false;
 
-    /// <summary>圆圈内图标路径，空=插件默认图标。</summary>
-    public string IconPath { get; set; } = string.Empty;
+    /// <summary>圆圈内官方图标字形（Segoe Fluent Icons）。空=插件默认图标。</summary>
+    public string IconGlyph { get; set; } = string.Empty;
 
     /// <summary>圆圈内图标大小。</summary>
     public int IconSize { get; set; } = 64;
@@ -70,7 +70,7 @@ public class AdvancedReminderSettings
         Position = d.ReminderPosition,
         ShrinkToCircle = d.ReminderShrinkToCircle,
         ShrinkOnExit = d.ReminderShrinkOnExit,
-        IconPath = d.ReminderIconPath,
+        IconGlyph = d.ReminderIconGlyph,
         IconSize = d.ReminderIconSize,
         ContentEffect = d.ReminderContentEffect
     };

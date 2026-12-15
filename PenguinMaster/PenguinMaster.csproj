@@ -22,6 +22,9 @@
         <None Update="icon.png">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </None>
+        <None Update="penguin-cutout.png">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </None>
         <None Update="scripts\close.hta">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </None>

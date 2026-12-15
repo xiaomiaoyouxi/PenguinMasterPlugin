@@ -27,7 +27,12 @@ public class PenguinMasterSettingsPage : SettingsPageBase
         ("1.2.1", new[]
         {
             "修复新建高级提醒未套用设置页默认值的问题。",
-            "更新插件简介与功能列表，便于在插件市场按功能搜索。"
+            "更新插件简介与功能列表，便于在插件市场按功能搜索。",
+            "修复渐显渐出在多显示器下出现重影、提醒位置异常的问题。",
+            "修复屏幕上方提醒位置过低的检测逻辑。",
+            "高级提醒圆圈改为纯圆形，默认显示抠图后的企鹅图标（居中），图标大小不超过字体大小。",
+            "圆圈动画仅渐显渐出、弹入弹出可用；图标改为官方图标库选择。",
+            "提醒文字始终上下居中。"
         }),
         ("1.1.9", new[]
         {
@@ -97,12 +102,8 @@ public class PenguinMasterSettingsPage : SettingsPageBase
         var panel = new StackPanel { Spacing = 8, Margin = new Thickness(12) };
         panel.Children.Add(new TextBlock
         {
-            Text = "高级提醒默认值（新建提醒时自动套用，提醒文本除外）",
+            Text = "高级提醒默认值",
             FontSize = 16, FontWeight = FontWeight.SemiBold
-        });
-        panel.Children.Add(new TextBlock
-        {
-            Text = "修改后点击「保存默认值」生效。", FontSize = 12, Foreground = Brushes.Gray
         });
 
         var duration = Num(0.5m, 99m, 0.5m, "F1", _settings.ReminderDurationSeconds);
@@ -152,10 +153,17 @@ public class PenguinMasterSettingsPage : SettingsPageBase
         panel.Children.Add(shrinkIn);
         panel.Children.Add(shrinkOut);
 
-        var iconPath = new TextBox { Width = 300, Text = _settings.ReminderIconPath, Watermark = "留空使用插件默认图标" };
-        panel.Children.Add(Row("圆圈图标路径", iconPath));
-        var iconSize = Num(16m, 256m, 8m, null, _settings.ReminderIconSize);
-        panel.Children.Add(Row("圆圈图标大小", iconSize));
+        var iconCombo = new ComboBox
+        {
+            Width = 200,
+            ItemsSource = AdvancedReminderSettingsControl.Icons.Select(i => i.Label).ToArray()
+        };
+        var iconIdx = Array.FindIndex(AdvancedReminderSettingsControl.Icons, i => i.Glyph == (_settings.ReminderIconGlyph ?? ""));
+        iconCombo.SelectedIndex = iconIdx >= 0 ? iconIdx : 0;
+        panel.Children.Add(Row("圆圈图标", iconCombo));
+        var iconSizeMax = Math.Max(16, Math.Min(72, (int)Math.Round(fontSize.Value)));
+        var iconSize = Num(16m, iconSizeMax, 2m, null, Math.Min(_settings.ReminderIconSize, iconSizeMax));
+        panel.Children.Add(Row("圆圈图标大小（不超过字体大小）", iconSize));
 
         var contentEffect = new ComboBox
         {
@@ -180,8 +188,9 @@ public class PenguinMasterSettingsPage : SettingsPageBase
             _settings.ReminderPosition = position.SelectedIndex;
             _settings.ReminderShrinkToCircle = shrinkIn.IsChecked == true;
             _settings.ReminderShrinkOnExit = shrinkOut.IsChecked == true;
-            _settings.ReminderIconPath = iconPath.Text ?? string.Empty;
-            _settings.ReminderIconSize = (int)Clamp(iconSize.Value, 16, 256, 64);
+            _settings.ReminderIconGlyph = AdvancedReminderSettingsControl.Icons[
+                Math.Clamp(iconCombo.SelectedIndex, 0, AdvancedReminderSettingsControl.Icons.Length - 1)].Glyph;
+            _settings.ReminderIconSize = (int)Clamp(iconSize.Value, 16, iconSizeMax, 64);
             _settings.ReminderContentEffect = contentEffect.SelectedIndex;
             PluginSettingsService.Save(_settings);
             status.Text = "已保存默认值。";

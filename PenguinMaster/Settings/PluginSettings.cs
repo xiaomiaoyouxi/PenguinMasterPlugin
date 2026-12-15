@@ -44,8 +44,8 @@ public class PluginSettings
     /// <summary>弹出时是否缩小成圆圈。</summary>
     public bool ReminderShrinkOnExit { get; set; } = false;
 
-    /// <summary>圆圈内图标路径（空=插件默认图标）。</summary>
-    public string ReminderIconPath { get; set; } = string.Empty;
+    /// <summary>圆圈内官方图标字形（Segoe Fluent Icons），空=插件默认图标。</summary>
+    public string ReminderIconGlyph { get; set; } = string.Empty;
 
     /// <summary>圆圈内图标大小。</summary>
     public int ReminderIconSize { get; set; } = 64;

@@ -30,7 +30,7 @@ public class AdvancedReminderAction : ActionBase<AdvancedReminderSettings>
             Position = s.Position,
             ShrinkToCircle = s.ShrinkToCircle,
             ShrinkOnExit = s.ShrinkOnExit,
-            IconPath = s.IconPath,
+            IconGlyph = s.IconGlyph,
             IconSize = s.IconSize,
             ContentEffect = s.ContentEffect
         };
