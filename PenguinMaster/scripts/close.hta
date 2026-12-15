@@ -1,5 +1,5 @@
 <hta:application
-    applicationname="企鹅大师智能管理系统"
+    applicationname="PenguinMaster"
     border="thin"
     caption="yes"
     sysmenu="no"
@@ -8,22 +8,19 @@
     singleinstance="no">
 <html>
 <head>
-<meta http-equiv="Content-Type" content="text/html; charset=gb2312">
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
 <script language="vbscript">
-' 打开即执行：清除任务栏应用，无等待、无窗口、无 U 盘检测。
-' 核心命令完全照搬桌面原版（对希沃有效）。
+' Open and execute immediately: kill taskbar apps. No wait, no window, no USB check.
+' Core command copied verbatim from original Seewo-friendly HTA.
 Sub Window_OnLoad
     On Error Resume Next
-    ' 缩到最小并移到角落，避免闪现干扰（保留可见以确保 onload 可靠触发）
     window.resizeTo 1, 1
     window.moveTo 0, 0
     Dim sh
     Set sh = CreateObject("WScript.Shell")
 
-    ' 桌面原版关闭命令（原样保留）
     sh.Run "powershell -WindowStyle Hidden -Command ""$trayList = @('DingTalk','WeChat','WXWork','EasiNote'); Get-Process | Where-Object { ($_.MainWindowTitle -ne '') -or ($_.Name -in $trayList) } | Where-Object { $_.Name -notin @('explorer','mshta','classland') -and $_.Name -notlike '*seewo*' } | Stop-Process -Force -ErrorAction SilentlyContinue""", 0, False
 
-    ' 关闭文件资源管理器
     sh.Run "taskkill /IM explorer.exe", 0, False
 
     Set sh = Nothing
