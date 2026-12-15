@@ -39,7 +39,8 @@ public class TimedActionSettingsControl : ActionSettingsControlBase<TimedActionS
             Width = 100,
             Minimum = 1,
             Maximum = 86400,
-            Increment = 1
+            Increment = 1,
+            Value = 1   // 防止 ConvertValueToText() 在附加可视树时因 Value 为 null 抛 NRE
         };
         _unitCombo = new ComboBox
         {

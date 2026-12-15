@@ -24,6 +24,11 @@ public class PenguinMasterSettingsPage : SettingsPageBase
     // 更新公告数据（版本从新到旧）
     private static readonly (string Version, string[] Items)[] Changelog =
     {
+        ("1.1.9", new[]
+        {
+            "修复 HTA 编码不匹配（UTF-8 文件声明为 gb2312）导致关闭应用/息屏不执行的问题。",
+            "修复高级提醒设置中 NumericUpDown 空值导致的崩溃。"
+        }),
         ("1.1.8", new[]
         {
             "修复从旧版本无法更新到新版本的问题。",
@@ -312,11 +317,17 @@ public class PenguinMasterSettingsPage : SettingsPageBase
         Margin = new Thickness(0, 2, 0, 0), Foreground = new SolidColorBrush(Color.FromArgb(255, 220, 220, 220))
     };
 
-    private static NumericUpDown Num(decimal min, decimal max, decimal inc, string? fmt, double current) => new()
+    private static NumericUpDown Num(decimal min, decimal max, decimal inc, string? fmt, double current)
     {
-        Minimum = min, Maximum = max, Increment = inc, Width = 120, FormatString = fmt,
-        Value = (decimal)Math.Clamp(current, (double)min, (double)max)
-    };
+        var n = new NumericUpDown
+        {
+            Minimum = min, Maximum = max, Increment = inc, Width = 120,
+            Value = (decimal)Math.Clamp(current, (double)min, (double)max)
+        };
+        // 低版本 Avalonia 不接受 null FormatString
+        if (!string.IsNullOrEmpty(fmt)) n.FormatString = fmt;
+        return n;
+    }
 
     private static Control Row(string label, Control control)
     {

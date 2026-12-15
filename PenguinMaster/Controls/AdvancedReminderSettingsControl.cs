@@ -127,10 +127,18 @@ public class AdvancedReminderSettingsControl : ActionSettingsControlBase<Advance
         _contentEffect.SelectedIndex = Math.Clamp(s.ContentEffect, 0, 1);
     }
 
-    private static NumericUpDown Num(decimal min, decimal max, decimal inc, int width, string? fmt = null) => new()
+    private static NumericUpDown Num(decimal min, decimal max, decimal inc, int width, string? fmt = null)
     {
-        Minimum = min, Maximum = max, Increment = inc, Width = width, FormatString = fmt
-    };
+        var n = new NumericUpDown
+        {
+            Minimum = min, Maximum = max, Increment = inc, Width = width
+        };
+        // 低版本 Avalonia 不接受 null FormatString，且 Value 必须初始化，
+        // 否则附加到可视树时 ConvertValueToText() 抛 NullReferenceException。
+        if (!string.IsNullOrEmpty(fmt)) n.FormatString = fmt;
+        n.Value = min;
+        return n;
+    }
 
     private static double ClampD(decimal? v, double min, double max, double fallback) =>
         v is null ? fallback : Math.Clamp((double)v.Value, min, max);

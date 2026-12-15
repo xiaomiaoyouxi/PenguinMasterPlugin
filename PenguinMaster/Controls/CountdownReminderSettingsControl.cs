@@ -25,7 +25,7 @@ public class CountdownReminderSettingsControl : TriggerSettingsControlBase<Count
         });
         _secondsInput = new NumericUpDown
         {
-            Width = 120, Minimum = 1, Maximum = 3600, Increment = 1
+            Width = 120, Minimum = 1, Maximum = 3600, Increment = 1, Value = 1
         };
         panel.Children.Add(_secondsInput);
         Content = panel;
