@@ -222,6 +222,8 @@ public class PenguinMasterSettingsPage : SettingsPageBase
         return scroll;
     }
 
+    private ScrollViewer? _changelogScroll;
+
     private Control BuildChangelogTab()
     {
         var panel = new StackPanel { Spacing = 10, Margin = new Thickness(12) };
@@ -231,31 +233,45 @@ public class PenguinMasterSettingsPage : SettingsPageBase
             ItemsSource = Changelog.Select(c => "v" + c.Version).ToArray(),
             SelectedIndex = 0
         };
-        _versionCombo.SelectionChanged += (_, _) => RenderChangelog();
+        _versionCombo.SelectionChanged += (_, _) =>
+        {
+            // 版本切换仅用于快速定位：滚动到对应版本标题
+            if (_changelogPanel is null || _changelogScroll is null) return;
+            var idx = Math.Clamp(_versionCombo.SelectedIndex, 0, Changelog.Length - 1);
+            if (idx < _changelogPanel.Children.Count &&
+                _changelogPanel.Children[idx] is Control header)
+            {
+                var offset = header.Bounds.Top;
+                _changelogScroll.Offset = new Vector(_changelogScroll.Offset.X, Math.Max(0, offset));
+            }
+        };
         panel.Children.Add(new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 10,
-            Children = { new TextBlock { Text = "版本切换：", VerticalAlignment = VerticalAlignment.Center }, _versionCombo }
+            Children = { new TextBlock { Text = "快速定位：", VerticalAlignment = VerticalAlignment.Center }, _versionCombo }
         });
         _changelogPanel = new StackPanel { Spacing = 6 };
-        panel.Children.Add(new ScrollViewer { Content = _changelogPanel, Height = 480 });
+        _changelogScroll = new ScrollViewer { Content = _changelogPanel, Height = 480 };
+        panel.Children.Add(_changelogScroll);
         RenderChangelog();
         return panel;
     }
 
     private void RenderChangelog()
     {
-        if (_changelogPanel is null || _versionCombo is null) return;
+        if (_changelogPanel is null) return;
         _changelogPanel.Children.Clear();
-        var i = Math.Clamp(_versionCombo.SelectedIndex, 0, Changelog.Length - 1);
-        var (version, items) = Changelog[i];
-        _changelogPanel.Children.Add(new TextBlock
+        // 从新到旧列出所有版本；每个版本一个标题 + 若干条目
+        foreach (var (version, items) in Changelog)
         {
-            Text = "v" + version + " 更新内容", FontSize = 18, FontWeight = FontWeight.SemiBold,
-            Foreground = new SolidColorBrush(Color.FromArgb(255, 0, 120, 212))
-        });
-        foreach (var item in items)
-            _changelogPanel.Children.Add(Para("• " + item));
+            _changelogPanel.Children.Add(new TextBlock
+            {
+                Text = "v" + version, FontSize = 17, FontWeight = FontWeight.SemiBold,
+                Margin = new Thickness(0, 10, 0, 2)
+            });
+            foreach (var item in items)
+                _changelogPanel.Children.Add(Para("• " + item));
+        }
     }
 
     private static Control BuildGuideTab()
@@ -328,7 +344,8 @@ public class PenguinMasterSettingsPage : SettingsPageBase
     private static TextBlock Para(string text) => new()
     {
         Text = text, FontSize = 14, TextWrapping = TextWrapping.Wrap,
-        Margin = new Thickness(0, 2, 0, 0), Foreground = new SolidColorBrush(Color.FromArgb(255, 220, 220, 220))
+        Margin = new Thickness(0, 2, 0, 0)
+        // 不指定 Foreground：继承主题默认文字颜色，浅色/深色主题下均清晰可见
     };
 
     private static NumericUpDown Num(decimal min, decimal max, decimal inc, string? fmt, double current)
