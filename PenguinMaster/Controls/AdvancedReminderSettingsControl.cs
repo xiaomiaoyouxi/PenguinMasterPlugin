@@ -8,113 +8,132 @@ using PenguinMaster.Settings;
 namespace PenguinMaster.Controls;
 
 /// <summary>
-/// 高级提醒行动设置控件。
-/// Settings 由 ClassIsland 在构造后注入，所有访问延迟到 AttachedToVisualTree。
+/// 高级提醒行动设置控件。Settings 构造后注入，访问延迟到 AttachedToVisualTree。
 /// </summary>
 public class AdvancedReminderSettingsControl : ActionSettingsControlBase<AdvancedReminderSettings>
 {
-    // 字体下拉项 ↔ Settings.FontFamily 的映射
-    private static readonly (string Label, string Family)[] Fonts =
+    public static readonly (string Label, string Family)[] Fonts =
     {
-        ("微软雅黑", "Microsoft YaHei"),
-        ("宋体", "SimSun"),
-        ("黑体", "SimHei"),
-        ("楷体", "KaiTi"),
-        ("等线", "DengXian"),
-        ("Arial", "Arial"),
-        ("Segoe UI", "Segoe UI"),
-        ("系统默认", "")
+        ("微软雅黑", "Microsoft YaHei"), ("宋体", "SimSun"), ("黑体", "SimHei"),
+        ("楷体", "KaiTi"), ("等线", "DengXian"), ("Arial", "Arial"),
+        ("Segoe UI", "Segoe UI"), ("系统默认", "")
     };
 
     private TextBox _textBox = null!;
-    private NumericUpDown _durationInput = null!;
-    private ComboBox _effectCombo = null!;
-    private ColorPicker _bgPicker = null!;
-    private ColorPicker _fgPicker = null!;
-    private Slider _fontSizeSlider = null!;
-    private ComboBox _fontCombo = null!;
-    private ComboBox _positionCombo = null!;
+    private NumericUpDown _duration = null!;
+    private NumericUpDown _showAnim = null!;
+    private NumericUpDown _hideAnim = null!;
+    private ComboBox _effect = null!;
+    private ColorPicker _bg = null!;
+    private ColorPicker _fg = null!;
+    private ComboBox _font = null!;
+    private Slider _fontSize = null!;
+    private ComboBox _position = null!;
+    private CheckBox _shrinkIn = null!;
+    private CheckBox _shrinkOut = null!;
+    private TextBox _iconPath = null!;
+    private NumericUpDown _iconSize = null!;
+    private ComboBox _contentEffect = null!;
     private bool _loaded;
 
     public AdvancedReminderSettingsControl()
     {
         var panel = new StackPanel { Spacing = 8, Margin = new Thickness(10) };
 
-        _textBox = new TextBox { Width = 360, AcceptsReturn = false };
+        _textBox = new TextBox { Width = 360 };
         panel.Children.Add(Row("提醒文本", _textBox));
 
-        _durationInput = new NumericUpDown
+        _duration = Num(0.5m, 99m, 0.5m, 100, "F1");
+        panel.Children.Add(Row("提醒时间（秒，0.5~99）", _duration));
+
+        _showAnim = Num(20m, 10000m, 50m, 120, "F0");
+        panel.Children.Add(Row("出现动画时长（毫秒，可小数）", _showAnim));
+
+        _hideAnim = Num(20m, 10000m, 50m, 120, "F0");
+        panel.Children.Add(Row("消失动画时长（毫秒，可小数）", _hideAnim));
+
+        _effect = new ComboBox { Width = 160, ItemsSource = new[] { "渐显渐出", "弹入弹出", "滑入滑出", "打字机" } };
+        panel.Children.Add(Row("淡入淡出特效", _effect));
+
+        _bg = new ColorPicker { Width = 120 };
+        panel.Children.Add(Row("背景颜色", _bg));
+        _fg = new ColorPicker { Width = 120 };
+        panel.Children.Add(Row("文字颜色", _fg));
+
+        _font = new ComboBox { Width = 200, ItemsSource = Fonts.Select(f => f.Label).ToArray() };
+        panel.Children.Add(Row("字体", _font));
+        _fontSize = new Slider { Minimum = 12, Maximum = 72, Width = 220 };
+        panel.Children.Add(Row("字体大小", _fontSize));
+
+        _position = new ComboBox { Width = 200, ItemsSource = new[] { "屏幕上方", "屏幕下方", "屏幕左侧", "屏幕右侧" } };
+        panel.Children.Add(Row("提醒位置", _position));
+
+        panel.Children.Add(new TextBlock
         {
-            Width = 100, Minimum = 0.5m, Maximum = 99m, Increment = 0.5m, FormatString = "F1"
-        };
-        panel.Children.Add(Row("提醒时间（秒，0.5~99）", _durationInput));
-
-        _effectCombo = new ComboBox
-        {
-            Width = 160,
-            ItemsSource = new[] { "渐显渐出", "弹入弹出", "滑入滑出", "打字机" }
-        };
-        panel.Children.Add(Row("淡入淡出特效", _effectCombo));
-
-        _bgPicker = new ColorPicker { Width = 120 };
-        panel.Children.Add(Row("背景颜色", _bgPicker));
-
-        _fgPicker = new ColorPicker { Width = 120 };
-        panel.Children.Add(Row("文字颜色", _fgPicker));
-
-        _fontCombo = new ComboBox
-        {
-            Width = 200,
-            ItemsSource = Fonts.Select(f => f.Label).ToArray()
-        };
-        panel.Children.Add(Row("字体", _fontCombo));
-
-        _fontSizeSlider = new Slider { Minimum = 12, Maximum = 72, Width = 220 };
-        panel.Children.Add(Row("字体大小", _fontSizeSlider));
-
-        _positionCombo = new ComboBox
-        {
-            Width = 200,
-            ItemsSource = new[] { "屏幕上方", "屏幕下方", "屏幕左侧", "屏幕右侧" }
-        };
-        panel.Children.Add(Row("提醒位置", _positionCombo));
+            Text = "圆圈动画（仅弹入弹出、滑入滑出有效）", FontSize = 14,
+            FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0)
+        });
+        _shrinkIn = new CheckBox { Content = "弹入时缩小成圆圈" };
+        panel.Children.Add(_shrinkIn);
+        _shrinkOut = new CheckBox { Content = "弹出时也缩小成圆圈" };
+        panel.Children.Add(_shrinkOut);
+        _iconPath = new TextBox { Width = 300, Watermark = "留空使用插件默认图标" };
+        panel.Children.Add(Row("圆圈图标路径", _iconPath));
+        _iconSize = Num(16m, 256m, 8m, 100);
+        panel.Children.Add(Row("圆圈图标大小", _iconSize));
+        _contentEffect = new ComboBox { Width = 160, ItemsSource = new[] { "打字机", "渐显渐出" } };
+        panel.Children.Add(Row("圆圈展开后内容效果", _contentEffect));
 
         Content = panel;
-
         AttachedToVisualTree += (_, _) => LoadFromSettings();
 
         _textBox.TextChanged += (_, _) => { if (_loaded) Settings.Text = _textBox.Text ?? string.Empty; };
-        _durationInput.ValueChanged += (_, _) =>
-        {
-            if (_loaded) Settings.DurationSeconds = Math.Clamp((double)(_durationInput.Value ?? 3), 0.5, 99);
-        };
-        _effectCombo.SelectionChanged += (_, _) => { if (_loaded) Settings.Effect = _effectCombo.SelectedIndex; };
-        _bgPicker.ColorChanged += (_, e) => { if (_loaded) Settings.BackgroundColor = e.NewColor; };
-        _fgPicker.ColorChanged += (_, e) => { if (_loaded) Settings.TextColor = e.NewColor; };
-        _fontCombo.SelectionChanged += (_, _) =>
-        {
-            if (!_loaded) return;
-            var i = Math.Clamp(_fontCombo.SelectedIndex, 0, Fonts.Length - 1);
-            Settings.FontFamily = Fonts[i].Family;
-        };
-        _fontSizeSlider.ValueChanged += (_, e) => { if (_loaded) Settings.FontSize = (int)Math.Round(e.NewValue); };
-        _positionCombo.SelectionChanged += (_, _) => { if (_loaded) Settings.Position = _positionCombo.SelectedIndex; };
+        _duration.ValueChanged += (_, _) => { if (_loaded) Settings.DurationSeconds = ClampD(_duration.Value, .5, 99, 3); };
+        _showAnim.ValueChanged += (_, _) => { if (_loaded) Settings.ShowAnimationMs = ClampD(_showAnim.Value, 20, 10000, 400); };
+        _hideAnim.ValueChanged += (_, _) => { if (_loaded) Settings.HideAnimationMs = ClampD(_hideAnim.Value, 20, 10000, 400); };
+        _effect.SelectionChanged += (_, _) => { if (_loaded) Settings.Effect = _effect.SelectedIndex; };
+        _bg.ColorChanged += (_, e) => { if (_loaded) Settings.BackgroundColor = e.NewColor; };
+        _fg.ColorChanged += (_, e) => { if (_loaded) Settings.TextColor = e.NewColor; };
+        _font.SelectionChanged += (_, _) => { if (_loaded) Settings.FontFamily = Fonts[Math.Clamp(_font.SelectedIndex, 0, Fonts.Length - 1)].Family; };
+        _fontSize.ValueChanged += (_, e) => { if (_loaded) Settings.FontSize = (int)Math.Round(e.NewValue); };
+        _position.SelectionChanged += (_, _) => { if (_loaded) Settings.Position = _position.SelectedIndex; };
+        _shrinkIn.IsCheckedChanged += (_, _) => { if (_loaded) Settings.ShrinkToCircle = _shrinkIn.IsChecked == true; };
+        _shrinkOut.IsCheckedChanged += (_, _) => { if (_loaded) Settings.ShrinkOnExit = _shrinkOut.IsChecked == true; };
+        _iconPath.TextChanged += (_, _) => { if (_loaded) Settings.IconPath = _iconPath.Text ?? string.Empty; };
+        _iconSize.ValueChanged += (_, _) => { if (_loaded) Settings.IconSize = (int)ClampD(_iconSize.Value, 16, 256, 64); };
+        _contentEffect.SelectionChanged += (_, _) => { if (_loaded) Settings.ContentEffect = _contentEffect.SelectedIndex; };
     }
 
     private void LoadFromSettings()
     {
         if (_loaded || Settings is null) return;
         _loaded = true;
-        _textBox.Text = Settings.Text;
-        _durationInput.Value = (decimal)Math.Clamp(Settings.DurationSeconds, 0.5, 99);
-        _effectCombo.SelectedIndex = Math.Clamp(Settings.Effect, 0, 3);
-        _bgPicker.Color = Settings.BackgroundColor;
-        _fgPicker.Color = Settings.TextColor;
-        var fontIndex = Array.FindIndex(Fonts, f => f.Family == (Settings.FontFamily ?? string.Empty));
-        _fontCombo.SelectedIndex = fontIndex >= 0 ? fontIndex : 0;
-        _fontSizeSlider.Value = Math.Clamp(Settings.FontSize, 12, 72);
-        _positionCombo.SelectedIndex = Math.Clamp(Settings.Position, 0, 3);
+        var s = Settings;
+        _textBox.Text = s.Text;
+        _duration.Value = (decimal)s.DurationSeconds;
+        _showAnim.Value = (decimal)s.ShowAnimationMs;
+        _hideAnim.Value = (decimal)s.HideAnimationMs;
+        _effect.SelectedIndex = Math.Clamp(s.Effect, 0, 3);
+        _bg.Color = s.BackgroundColor;
+        _fg.Color = s.TextColor;
+        var fi = Array.FindIndex(Fonts, f => f.Family == (s.FontFamily ?? ""));
+        _font.SelectedIndex = fi >= 0 ? fi : 0;
+        _fontSize.Value = Math.Clamp(s.FontSize, 12, 72);
+        _position.SelectedIndex = Math.Clamp(s.Position, 0, 3);
+        _shrinkIn.IsChecked = s.ShrinkToCircle;
+        _shrinkOut.IsChecked = s.ShrinkOnExit;
+        _iconPath.Text = s.IconPath;
+        _iconSize.Value = Math.Clamp(s.IconSize, 16, 256);
+        _contentEffect.SelectedIndex = Math.Clamp(s.ContentEffect, 0, 1);
     }
+
+    private static NumericUpDown Num(decimal min, decimal max, decimal inc, int width, string? fmt = null) => new()
+    {
+        Minimum = min, Maximum = max, Increment = inc, Width = width, FormatString = fmt
+    };
+
+    private static double ClampD(decimal? v, double min, double max, double fallback) =>
+        v is null ? fallback : Math.Clamp((double)v.Value, min, max);
 
     private static Control Row(string label, Control control)
     {
@@ -123,7 +142,7 @@ public class AdvancedReminderSettingsControl : ActionSettingsControlBase<Advance
             Orientation = Orientation.Horizontal, Spacing = 8,
             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 4)
         };
-        panel.Children.Add(new TextBlock { Text = label, Width = 180, VerticalAlignment = VerticalAlignment.Center });
+        panel.Children.Add(new TextBlock { Text = label, Width = 190, VerticalAlignment = VerticalAlignment.Center });
         panel.Children.Add(control);
         return panel;
     }

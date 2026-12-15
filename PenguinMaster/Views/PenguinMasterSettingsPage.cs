@@ -1,85 +1,335 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using ClassIsland.Core.Abstractions.Controls;
 using ClassIsland.Core.Attributes;
+using PenguinMaster.Controls;
+using PenguinMaster.Services;
+using PenguinMaster.Settings;
 
 namespace PenguinMaster.Views;
 
 /// <summary>
-/// 企鹅大师设置页：展示各版本更新公告。
+/// 企鹅大师设置页：默认值、插件介绍、更新公告（可切换版本）、使用教程、联系作者。
 /// </summary>
 [SettingsPageInfo("penguinmaster.settings.main", "企鹅大师", "\uE079", "\uE079")]
 public class PenguinMasterSettingsPage : SettingsPageBase
 {
+    private readonly PluginSettings _settings;
+    private ComboBox _versionCombo = null!;
+    private StackPanel _changelogPanel = null!;
+
+    // 更新公告数据（版本从新到旧）
+    private static readonly (string Version, string[] Items)[] Changelog =
+    {
+        ("1.1.8", new[]
+        {
+            "修复从旧版本无法更新到新版本的问题。",
+            "设置页新增：修改高级提醒默认值、插件介绍、更新公告（可切换版本）、功能使用教程、联系作者（带复制按钮）。",
+            "高级提醒新增出现/消失动画时长设置（毫秒，可小数）；打字机消失时逐字消失。",
+            "弹入弹出改为「到位置→过冲→回弹」，与滑入滑出区分；新增弹入缩小圆圈+图标动画。"
+        }),
+        ("1.1.7", new[]
+        {
+            "弹入弹出特效改为从屏幕边缘进出；高级提醒新增字体选择与左右位置。",
+            "修复提醒定位：动态探测主界面高度；修复 HTA 无法执行。",
+            "新增自动化触发器：距离下课/上课还剩 N 秒；设置页初步建立。"
+        }),
+        ("1.1.6", new[]
+        {
+            "关闭/息屏 HTA 改回桌面希沃原版核心逻辑；新增高级提醒自动化。"
+        }),
+        ("1.1.4", new[]
+        {
+            "下课倒计时三项元素可分别设置颜色；修复旧配置倒计时误变 1 秒。"
+        }),
+        ("1.1.0", new[]
+        {
+            "高级计时可自由选择单位（秒/分/时）；新增立即关闭应用、立即息屏。"
+        }),
+        ("1.0.35", new[]
+        {
+            "关闭应用与息屏改用 HTA 执行；修复设置页无法加载。"
+        }),
+        ("1.0.34", new[]
+        {
+            "修复高级计时到点不执行：改为独立计时进程直接执行动作。"
+        }),
+        ("1.0.1", new[]
+        {
+            "兼容性修复与新图标。"
+        }),
+        ("1.0.0", new[]
+        {
+            "首个版本：下课倒计时组件、高级计时关闭应用、高级计时息屏。"
+        })
+    };
+
     public PenguinMasterSettingsPage()
     {
-        var scroll = new ScrollViewer();
-        var panel = new StackPanel { Spacing = 12, Margin = new Thickness(12) };
+        _settings = PluginSettingsService.Current;
 
+        var tabs = new TabControl();
+        tabs.Items.Add(new TabItem { Header = "修改默认值", Content = BuildDefaultsTab() });
+        tabs.Items.Add(new TabItem { Header = "插件介绍", Content = BuildIntroTab() });
+        tabs.Items.Add(new TabItem { Header = "更新公告", Content = BuildChangelogTab() });
+        tabs.Items.Add(new TabItem { Header = "功能使用方法", Content = BuildGuideTab() });
+        tabs.Items.Add(new TabItem { Header = "联系作者", Content = BuildContactTab() });
+
+        Content = tabs;
+    }
+
+    private Control BuildDefaultsTab()
+    {
+        var scroll = new ScrollViewer();
+        var panel = new StackPanel { Spacing = 8, Margin = new Thickness(12) };
         panel.Children.Add(new TextBlock
         {
-            Text = "企鹅大师 ClassIsland 超级插件 — 更新公告",
-            FontSize = 20,
-            FontWeight = FontWeight.SemiBold
+            Text = "高级提醒默认值（新建提醒时自动套用，提醒文本除外）",
+            FontSize = 16, FontWeight = FontWeight.SemiBold
+        });
+        panel.Children.Add(new TextBlock
+        {
+            Text = "修改后点击「保存默认值」生效。", FontSize = 12, Foreground = Brushes.Gray
         });
 
-        // 按版本从新到旧排列
-        AddVersion(panel, "1.1.7", new[]
+        var duration = Num(0.5m, 99m, 0.5m, "F1", _settings.ReminderDurationSeconds);
+        panel.Children.Add(Row("提醒时间（秒）", duration));
+
+        var showAnim = Num(20m, 10000m, 50m, "F0", _settings.ReminderShowAnimationMs);
+        panel.Children.Add(Row("出现动画时长（毫秒）", showAnim));
+        var hideAnim = Num(20m, 10000m, 50m, "F0", _settings.ReminderHideAnimationMs);
+        panel.Children.Add(Row("消失动画时长（毫秒）", hideAnim));
+
+        var effect = new ComboBox
         {
-            "弹入弹出特效改为从屏幕边缘滑入/滑出。",
-            "高级提醒新增字体选择；位置新增屏幕左侧、屏幕右侧。",
-            "修复提醒在希沃白板上位置偏移：改为按屏幕工作区精确定位，并动态探测主界面高度。",
-            "修复 HTA 无法执行：恢复可见窗口以可靠触发 onload。",
-            "新增自动化触发器：距离下课/上课还剩 N 秒。",
-            "设置中新增本页面，展示各版本更新公告。"
-        });
-        AddVersion(panel, "1.1.6", new[]
+            Width = 160,
+            ItemsSource = new[] { "渐显渐出", "弹入弹出", "滑入滑出", "打字机" },
+            SelectedIndex = Math.Clamp(_settings.ReminderEffect, 0, 3)
+        };
+        panel.Children.Add(Row("特效", effect));
+
+        var bg = new ColorPicker { Width = 120, Color = _settings.ReminderBackgroundColor };
+        panel.Children.Add(Row("背景颜色", bg));
+        var fg = new ColorPicker { Width = 120, Color = _settings.ReminderTextColor };
+        panel.Children.Add(Row("文字颜色", fg));
+
+        var font = new ComboBox
         {
-            "关闭/息屏 HTA 改回桌面希沃原版核心逻辑，去掉等待与保护检测。",
-            "新增高级提醒自动化（文本/时长/特效/颜色/字号/位置）。"
-        });
-        AddVersion(panel, "1.1.4", new[]
+            Width = 200,
+            ItemsSource = AdvancedReminderSettingsControl.Fonts.Select(f => f.Label).ToArray()
+        };
+        var fi = Array.FindIndex(AdvancedReminderSettingsControl.Fonts,
+            f => f.Family == (_settings.ReminderFontFamily ?? ""));
+        font.SelectedIndex = fi >= 0 ? fi : 0;
+        panel.Children.Add(Row("字体", font));
+
+        var fontSize = new Slider { Minimum = 12, Maximum = 72, Width = 220, Value = _settings.ReminderFontSize };
+        panel.Children.Add(Row("字体大小", fontSize));
+
+        var position = new ComboBox
         {
-            "下课倒计时三项元素（连接词/进度条/数值）可分别设置颜色。",
-            "修复旧配置下倒计时误变为 1 秒的问题。"
-        });
-        AddVersion(panel, "1.1.0", new[]
+            Width = 200,
+            ItemsSource = new[] { "屏幕上方", "屏幕下方", "屏幕左侧", "屏幕右侧" },
+            SelectedIndex = Math.Clamp(_settings.ReminderPosition, 0, 3)
+        };
+        panel.Children.Add(Row("提醒位置", position));
+
+        var shrinkIn = new CheckBox { Content = "弹入时缩小成圆圈", IsChecked = _settings.ReminderShrinkToCircle };
+        var shrinkOut = new CheckBox { Content = "弹出时缩小成圆圈", IsChecked = _settings.ReminderShrinkOnExit };
+        panel.Children.Add(shrinkIn);
+        panel.Children.Add(shrinkOut);
+
+        var iconPath = new TextBox { Width = 300, Text = _settings.ReminderIconPath, Watermark = "留空使用插件默认图标" };
+        panel.Children.Add(Row("圆圈图标路径", iconPath));
+        var iconSize = Num(16m, 256m, 8m, null, _settings.ReminderIconSize);
+        panel.Children.Add(Row("圆圈图标大小", iconSize));
+
+        var contentEffect = new ComboBox
         {
-            "高级计时倒计时可自由选择单位（秒/分/时）。",
-            "新增立即关闭应用、立即息屏自动化。",
-            "关闭应用时包含文件资源管理器。"
-        });
-        AddVersion(panel, "1.0.35", new[]
+            Width = 160, ItemsSource = new[] { "打字机", "渐显渐出" },
+            SelectedIndex = Math.Clamp(_settings.ReminderContentEffect, 0, 1)
+        };
+        panel.Children.Add(Row("圆圈展开后内容效果", contentEffect));
+
+        var status = new TextBlock { Foreground = Brushes.Gray, FontSize = 12 };
+        var save = new Button { Content = "保存默认值", Width = 120, HorizontalAlignment = HorizontalAlignment.Left };
+        save.Click += (_, _) =>
         {
-            "关闭应用与息屏改用无窗口 HTA 执行。",
-            "修复设置页无法加载的问题。"
-        });
+            _settings.ReminderDurationSeconds = Clamp(duration.Value, .5, 99, 3);
+            _settings.ReminderShowAnimationMs = Clamp(showAnim.Value, 20, 10000, 400);
+            _settings.ReminderHideAnimationMs = Clamp(hideAnim.Value, 20, 10000, 400);
+            _settings.ReminderEffect = effect.SelectedIndex;
+            _settings.ReminderBackgroundColor = bg.Color;
+            _settings.ReminderTextColor = fg.Color;
+            _settings.ReminderFontFamily = AdvancedReminderSettingsControl.Fonts[
+                Math.Clamp(font.SelectedIndex, 0, AdvancedReminderSettingsControl.Fonts.Length - 1)].Family;
+            _settings.ReminderFontSize = (int)Math.Round(fontSize.Value);
+            _settings.ReminderPosition = position.SelectedIndex;
+            _settings.ReminderShrinkToCircle = shrinkIn.IsChecked == true;
+            _settings.ReminderShrinkOnExit = shrinkOut.IsChecked == true;
+            _settings.ReminderIconPath = iconPath.Text ?? string.Empty;
+            _settings.ReminderIconSize = (int)Clamp(iconSize.Value, 16, 256, 64);
+            _settings.ReminderContentEffect = contentEffect.SelectedIndex;
+            PluginSettingsService.Save(_settings);
+            status.Text = "已保存默认值。";
+        };
+        panel.Children.Add(save);
+        panel.Children.Add(status);
 
         scroll.Content = panel;
-        Content = scroll;
+        return scroll;
     }
 
-    private static void AddVersion(StackPanel parent, string version, string[] items)
+    private static Control BuildIntroTab()
     {
-        parent.Children.Add(new TextBlock
+        var scroll = new ScrollViewer();
+        var panel = new StackPanel { Spacing = 10, Margin = new Thickness(12) };
+        panel.Children.Add(new TextBlock
         {
-            Text = $"v{version}",
-            FontSize = 16,
-            FontWeight = FontWeight.SemiBold,
-            Foreground = new SolidColorBrush(Color.FromArgb(255, 0, 120, 212)),
-            Margin = new Thickness(0, 6, 0, 0)
+            Text = "企鹅大师 ClassIsland 超级插件", FontSize = 20, FontWeight = FontWeight.SemiBold
+        });
+        panel.Children.Add(Para("一款面向教室（希沃白板）场景的 ClassIsland 插件，提供下课倒计时、自动化关应用/息屏、高级提醒与课表监测触发器。"));
+        panel.Children.Add(Section("主要功能"));
+        panel.Children.Add(Para("• 下课倒计时组件：按课表自动计算距离下课/上课的时间，支持自定义格式、颜色与进度条。"));
+        panel.Children.Add(Para("• 高级计时自动化：倒计时结束后关闭应用、息屏，或先关应用 5 秒后再息屏。"));
+        panel.Children.Add(Para("• 立即行动：立即关闭应用、立即息屏。"));
+        panel.Children.Add(Para("• 高级提醒：高度自定义的屏幕上提醒，支持多种动画与位置。"));
+        panel.Children.Add(Para("• 监测触发器：距离下课/上课还剩 N 秒时触发自动化流程。"));
+        panel.Children.Add(Para("• 兼容 ClassIsland 2.0 及以上所有版本。"));
+        scroll.Content = panel;
+        return scroll;
+    }
+
+    private Control BuildChangelogTab()
+    {
+        var panel = new StackPanel { Spacing = 10, Margin = new Thickness(12) };
+        _versionCombo = new ComboBox
+        {
+            Width = 180,
+            ItemsSource = Changelog.Select(c => "v" + c.Version).ToArray(),
+            SelectedIndex = 0
+        };
+        _versionCombo.SelectionChanged += (_, _) => RenderChangelog();
+        panel.Children.Add(new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 10,
+            Children = { new TextBlock { Text = "版本切换：", VerticalAlignment = VerticalAlignment.Center }, _versionCombo }
+        });
+        _changelogPanel = new StackPanel { Spacing = 6 };
+        panel.Children.Add(new ScrollViewer { Content = _changelogPanel, Height = 480 });
+        RenderChangelog();
+        return panel;
+    }
+
+    private void RenderChangelog()
+    {
+        if (_changelogPanel is null || _versionCombo is null) return;
+        _changelogPanel.Children.Clear();
+        var i = Math.Clamp(_versionCombo.SelectedIndex, 0, Changelog.Length - 1);
+        var (version, items) = Changelog[i];
+        _changelogPanel.Children.Add(new TextBlock
+        {
+            Text = "v" + version + " 更新内容", FontSize = 18, FontWeight = FontWeight.SemiBold,
+            Foreground = new SolidColorBrush(Color.FromArgb(255, 0, 120, 212))
         });
         foreach (var item in items)
-        {
-            parent.Children.Add(new TextBlock
-            {
-                Text = "• " + item,
-                FontSize = 14,
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(16, 2, 0, 0)
-            });
-        }
+            _changelogPanel.Children.Add(Para("• " + item));
     }
+
+    private static Control BuildGuideTab()
+    {
+        var scroll = new ScrollViewer();
+        var panel = new StackPanel { Spacing = 10, Margin = new Thickness(12) };
+        panel.Children.Add(Section("下课倒计时组件"));
+        panel.Children.Add(Para("添加「下课倒计时」组件后，自动读取当前课表：上课中显示距离下课，课间显示距离上课。可在组件设置中调整格式、显示内容、颜色与进度条。"));
+        panel.Children.Add(Section("高级计时自动化"));
+        panel.Children.Add(Para("在自动化中添加「高级计时关闭应用 / 息屏 / 关闭应用并息屏」，设置倒计时（可秒/分/时）。到点后显示倒计时窗口，可点「已阅」收起、延迟或取消。"));
+        panel.Children.Add(Section("立即行动"));
+        panel.Children.Add(Para("在自动化中添加「立即关闭应用」或「立即息屏」，触发后无需等待直接执行。"));
+        panel.Children.Add(Section("高级提醒"));
+        panel.Children.Add(Para("添加「高级提醒」行动，设置文本、时长、动画时长、特效、颜色、字体、位置等。默认值可在「修改默认值」中统一调整。"));
+        panel.Children.Add(Section("监测触发器"));
+        panel.Children.Add(Para("在自动化最上方的触发器中选择「距离下课还剩__秒」或「距离上课还剩__秒」，填入秒数。当课表剩余时间达到该阈值时自动触发后续行动。"));
+        panel.Children.Add(Section("注意事项"));
+        panel.Children.Add(Para("息屏功能通过修改电源计划实现，建议以管理员身份运行 ClassIsland；关闭应用与息屏使用插件内无窗口脚本，部分安全软件可能拦截，请添加信任。"));
+        scroll.Content = panel;
+        return scroll;
+    }
+
+    private static Control BuildContactTab()
+    {
+        var scroll = new ScrollViewer();
+        var panel = new StackPanel { Spacing = 10, Margin = new Thickness(12) };
+        panel.Children.Add(new TextBlock { Text = "联系作者", FontSize = 18, FontWeight = FontWeight.SemiBold });
+        panel.Children.Add(Para("如有问题、建议或反馈，可通过以下方式联系作者："));
+        panel.Children.Add(CopyRow("QQ", "3172357291"));
+        panel.Children.Add(CopyRow("邮箱 1", "3172357291@qq.com"));
+        panel.Children.Add(CopyRow("邮箱 2", "shenyihengqqcom@qq.com"));
+        panel.Children.Add(CopyRow("邮箱 3", "shengyiheng@foxmail.com"));
+        scroll.Content = panel;
+        return scroll;
+    }
+
+    private static Control CopyRow(string label, string value)
+    {
+        var text = new TextBlock { Text = value, VerticalAlignment = VerticalAlignment.Center, MinWidth = 240 };
+        var tip = new TextBlock { Text = "", Foreground = Brushes.Green, VerticalAlignment = VerticalAlignment.Center };
+        var btn = new Button { Content = "复制", Width = 70 };
+        btn.Click += async (s, _) =>
+        {
+            try
+            {
+                if (s is not Control control) return;
+                var clipboard = TopLevel.GetTopLevel(control)?.Clipboard;
+                if (clipboard is null) { tip.Text = "复制失败"; return; }
+                await clipboard.SetTextAsync(value);
+                tip.Text = "已复制";
+            }
+            catch { tip.Text = "复制失败"; }
+        };
+        var row = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 4)
+        };
+        row.Children.Add(new TextBlock { Text = label + "：", Width = 70, VerticalAlignment = VerticalAlignment.Center });
+        row.Children.Add(text);
+        row.Children.Add(btn);
+        row.Children.Add(tip);
+        return row;
+    }
+
+    private static TextBlock Section(string title) => new()
+    {
+        Text = title, FontSize = 15, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0)
+    };
+
+    private static TextBlock Para(string text) => new()
+    {
+        Text = text, FontSize = 14, TextWrapping = TextWrapping.Wrap,
+        Margin = new Thickness(0, 2, 0, 0), Foreground = new SolidColorBrush(Color.FromArgb(255, 220, 220, 220))
+    };
+
+    private static NumericUpDown Num(decimal min, decimal max, decimal inc, string? fmt, double current) => new()
+    {
+        Minimum = min, Maximum = max, Increment = inc, Width = 120, FormatString = fmt,
+        Value = (decimal)Math.Clamp(current, (double)min, (double)max)
+    };
+
+    private static Control Row(string label, Control control)
+    {
+        var panel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 8,
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 4)
+        };
+        panel.Children.Add(new TextBlock { Text = label, Width = 190, VerticalAlignment = VerticalAlignment.Center });
+        panel.Children.Add(control);
+        return panel;
+    }
+
+    private static double Clamp(decimal? v, double min, double max, double fallback) =>
+        v is null ? fallback : Math.Clamp((double)v.Value, min, max);
 }

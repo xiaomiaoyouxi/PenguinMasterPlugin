@@ -1,6 +1,7 @@
 using Avalonia.Threading;
 using ClassIsland.Core.Abstractions.Automation;
 using ClassIsland.Core.Attributes;
+using PenguinMaster.Services;
 using PenguinMaster.Settings;
 using PenguinMaster.Views;
 
@@ -14,18 +15,24 @@ public class AdvancedReminderAction : ActionBase<AdvancedReminderSettings>
 {
     protected override Task OnInvoke()
     {
-        var settings = Settings ?? new AdvancedReminderSettings();
-        // 复制一份，避免窗口生命周期内设置被外部修改
+        var s = Settings ?? new AdvancedReminderSettings();
         var snapshot = new AdvancedReminderSettings
         {
-            Text = settings.Text,
-            DurationSeconds = settings.DurationSeconds,
-            Effect = settings.Effect,
-            BackgroundColor = settings.BackgroundColor,
-            TextColor = settings.TextColor,
-            FontFamily = settings.FontFamily,
-            FontSize = settings.FontSize,
-            Position = settings.Position
+            Text = s.Text,
+            DurationSeconds = s.DurationSeconds,
+            ShowAnimationMs = s.ShowAnimationMs,
+            HideAnimationMs = s.HideAnimationMs,
+            Effect = s.Effect,
+            BackgroundColor = s.BackgroundColor,
+            TextColor = s.TextColor,
+            FontFamily = s.FontFamily,
+            FontSize = s.FontSize,
+            Position = s.Position,
+            ShrinkToCircle = s.ShrinkToCircle,
+            ShrinkOnExit = s.ShrinkOnExit,
+            IconPath = s.IconPath,
+            IconSize = s.IconSize,
+            ContentEffect = s.ContentEffect
         };
         Dispatcher.UIThread.Post(() =>
         {

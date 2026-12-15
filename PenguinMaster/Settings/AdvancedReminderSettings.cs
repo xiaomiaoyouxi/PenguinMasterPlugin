@@ -13,6 +13,12 @@ public class AdvancedReminderSettings
     /// <summary>提醒显示时长（秒），范围 0.5~99。</summary>
     public double DurationSeconds { get; set; } = 3.0;
 
+    /// <summary>出现动画时长（毫秒，可小数）。</summary>
+    public double ShowAnimationMs { get; set; } = 400;
+
+    /// <summary>消失动画时长（毫秒，可小数）。</summary>
+    public double HideAnimationMs { get; set; } = 400;
+
     /// <summary>特效：0-渐显渐出 1-弹入弹出 2-滑入滑出 3-打字机。</summary>
     public int Effect { get; set; } = 0;
 
@@ -30,4 +36,39 @@ public class AdvancedReminderSettings
 
     /// <summary>提醒位置：0-屏幕上方 1-屏幕下方 2-屏幕左侧 3-屏幕右侧。</summary>
     public int Position { get; set; } = 0;
+
+    /// <summary>弹入时缩小成圆圈（仅弹入弹出/滑入滑出有效）。</summary>
+    public bool ShrinkToCircle { get; set; } = false;
+
+    /// <summary>弹出（消失）时缩小成圆圈。</summary>
+    public bool ShrinkOnExit { get; set; } = false;
+
+    /// <summary>圆圈内图标路径，空=插件默认图标。</summary>
+    public string IconPath { get; set; } = string.Empty;
+
+    /// <summary>圆圈内图标大小。</summary>
+    public int IconSize { get; set; } = 64;
+
+    /// <summary>圆圈展开后内容出现效果：0-打字机 1-渐显渐出。</summary>
+    public int ContentEffect { get; set; } = 1;
+
+    /// <summary>从全局默认值创建（文本由行动自身指定）。</summary>
+    public static AdvancedReminderSettings FromDefaults(PluginSettings d, string text) => new()
+    {
+        Text = text,
+        DurationSeconds = d.ReminderDurationSeconds,
+        ShowAnimationMs = d.ReminderShowAnimationMs,
+        HideAnimationMs = d.ReminderHideAnimationMs,
+        Effect = d.ReminderEffect,
+        BackgroundColor = d.ReminderBackgroundColor,
+        TextColor = d.ReminderTextColor,
+        FontFamily = d.ReminderFontFamily,
+        FontSize = d.ReminderFontSize,
+        Position = d.ReminderPosition,
+        ShrinkToCircle = d.ReminderShrinkToCircle,
+        ShrinkOnExit = d.ReminderShrinkOnExit,
+        IconPath = d.ReminderIconPath,
+        IconSize = d.ReminderIconSize,
+        ContentEffect = d.ReminderContentEffect
+    };
 }
