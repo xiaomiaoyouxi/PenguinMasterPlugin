@@ -24,6 +24,11 @@ public class PenguinMasterSettingsPage : SettingsPageBase
     // 更新公告数据（版本从新到旧）
     private static readonly (string Version, string[] Items)[] Changelog =
     {
+        ("1.2.1", new[]
+        {
+            "修复新建高级提醒未套用设置页默认值的问题。",
+            "更新插件简介与功能列表，便于在插件市场按功能搜索。"
+        }),
         ("1.1.9", new[]
         {
             "修复 HTA 编码不匹配（UTF-8 文件声明为 gb2312）导致关闭应用/息屏不执行的问题。",

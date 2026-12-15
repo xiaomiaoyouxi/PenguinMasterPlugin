@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using ClassIsland.Core.Abstractions.Controls;
+using PenguinMaster.Services;
 using PenguinMaster.Settings;
 
 namespace PenguinMaster.Controls;
@@ -109,6 +110,28 @@ public class AdvancedReminderSettingsControl : ActionSettingsControlBase<Advance
         if (_loaded || Settings is null) return;
         _loaded = true;
         var s = Settings;
+
+        // 新建提醒：套用设置页配置的全局默认值（保留用户填写的提醒文本）
+        if (s.UsesDefaults)
+        {
+            var d = PluginSettingsService.Current;
+            // 提醒文本由用户自行填写，不在默认值覆盖范围内
+            s.DurationSeconds = d.ReminderDurationSeconds;
+            s.ShowAnimationMs = d.ReminderShowAnimationMs;
+            s.HideAnimationMs = d.ReminderHideAnimationMs;
+            s.Effect = d.ReminderEffect;
+            s.BackgroundColor = d.ReminderBackgroundColor;
+            s.TextColor = d.ReminderTextColor;
+            s.FontFamily = d.ReminderFontFamily;
+            s.FontSize = d.ReminderFontSize;
+            s.Position = d.ReminderPosition;
+            s.ShrinkToCircle = d.ReminderShrinkToCircle;
+            s.ShrinkOnExit = d.ReminderShrinkOnExit;
+            s.IconPath = d.ReminderIconPath;
+            s.IconSize = d.ReminderIconSize;
+            s.ContentEffect = d.ReminderContentEffect;
+            s.UsesDefaults = false;
+        }
         _textBox.Text = s.Text;
         _duration.Value = (decimal)s.DurationSeconds;
         _showAnim.Value = (decimal)s.ShowAnimationMs;

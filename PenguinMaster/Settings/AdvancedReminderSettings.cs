@@ -52,6 +52,9 @@ public class AdvancedReminderSettings
     /// <summary>圆圈展开后内容出现效果：0-打字机 1-渐显渐出。</summary>
     public int ContentEffect { get; set; } = 1;
 
+    /// <summary>是否尚未套用全局默认值。新建行动为 true，首次加载设置页后套用并置 false。</summary>
+    public bool UsesDefaults { get; set; } = true;
+
     /// <summary>从全局默认值创建（文本由行动自身指定）。</summary>
     public static AdvancedReminderSettings FromDefaults(PluginSettings d, string text) => new()
     {
