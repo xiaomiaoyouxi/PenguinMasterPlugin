@@ -25,6 +25,11 @@ public class PenguinMasterSettingsPage : SettingsPageBase
     // 更新公告数据（版本从新到旧）
     private static readonly (string Version, string[] Items)[] Changelog =
     {
+        ("1.2.4", new[]
+        {
+            "高级提醒设置改为「进入设置」按钮 + 独立设置窗口，缩短自动化面板。",
+            "圆圈选项按特效显隐逻辑移入独立设置窗口。"
+        }),
         ("1.2.3", new[]
         {
             "动画时长单位改为与数值同一行显示，毫秒用整数、秒用两位小数。"
