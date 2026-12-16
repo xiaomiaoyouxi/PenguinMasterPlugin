@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using ClassIsland.Core.Abstractions.Controls;
 using PenguinMaster.Services;
 using PenguinMaster.Settings;
@@ -20,31 +21,40 @@ public class AdvancedReminderSettingsControl : ActionSettingsControlBase<Advance
         ("Segoe UI", "Segoe UI"), ("系统默认", "")
     };
 
-    // 官方 Segoe Fluent Icons 图标（ClassIsland 内置字体），显示在圆圈内
+    // ClassIsland 内置 Segoe Fluent Icons 官方图标 + 本地图片选项
     public static readonly (string Label, string Glyph)[] Icons =
     {
-        ("企鹅大师（默认）", "default"), ("警示", "\uE7BA"), ("闹钟", "\uE823"),
-        ("铃铛", "\uE91C"), ("信息", "\uE696"), ("成功", "\uE73D"),
-        ("失败", "\uE711"), ("书本", "\uE8A1"), ("星光", "\uE734"),
-        ("雨伞", "\uE820"), ("苹果", "\uE44D"), ("篮球", "\uE421")
+        ("企鹅大师", "default"), ("本地图片…", "__local__"),
+        ("警示", "\uE7BA"), ("闹钟", "\uE823"), ("铃铛", "\uE91C"),
+        ("信息", "\uE696"), ("成功", "\uE73D"), ("失败", "\uE711"),
+        ("书本", "\uE8A1"), ("星光", "\uE734"), ("雨伞", "\uE820"),
+        ("苹果", "\uE44D"), ("篮球", "\uE421"), ("主页", "\uE80F"),
+        ("设置", "\uE713"), ("心形", "\uEB52"), ("音乐", "\uE8D6"),
+        ("太阳", "\uE818"), ("月亮", "\uE708"), ("天气", "\uE913")
     };
 
     private TextBox _textBox = null!;
     private NumericUpDown _duration = null!;
     private NumericUpDown _showAnim = null!;
     private NumericUpDown _hideAnim = null!;
+    private ComboBox _unitCombo = null!;
     private ComboBox _effect = null!;
     private ColorPicker _bg = null!;
     private ColorPicker _fg = null!;
     private ComboBox _font = null!;
     private Slider _fontSize = null!;
     private ComboBox _position = null!;
+
+    private TextBlock _circleHeader = null!;
     private CheckBox _shrinkIn = null!;
     private CheckBox _shrinkOut = null!;
     private ComboBox _iconCombo = null!;
-    private NumericUpDown _iconSize = null!;
+    private TextBox _localIconPath = null!;
     private ComboBox _contentEffect = null!;
+    private StackPanel _circlePanel = null!;
+
     private bool _loaded;
+    private bool _syncingUnit;
 
     public AdvancedReminderSettingsControl()
     {
@@ -54,13 +64,15 @@ public class AdvancedReminderSettingsControl : ActionSettingsControlBase<Advance
         panel.Children.Add(Row("提醒文本", _textBox));
 
         _duration = Num(0.5m, 99m, 0.5m, 100, "F1");
-        panel.Children.Add(Row("提醒时间（秒，0.5~99）", _duration));
+        panel.Children.Add(Row("提醒时间", _duration));
 
-        _showAnim = Num(20m, 10000m, 50m, 120, "F0");
-        panel.Children.Add(Row("出现动画时长（毫秒，可小数）", _showAnim));
+        _showAnim = Num(0.02m, 10000m, 0.1m, 120, "F2");
+        panel.Children.Add(Row("出现动画时长", _showAnim));
+        _hideAnim = Num(0.02m, 10000m, 0.1m, 120, "F2");
+        panel.Children.Add(Row("消失动画时长", _hideAnim));
 
-        _hideAnim = Num(20m, 10000m, 50m, 120, "F0");
-        panel.Children.Add(Row("消失动画时长（毫秒，可小数）", _hideAnim));
+        _unitCombo = new ComboBox { Width = 100, ItemsSource = new[] { "毫秒", "秒" }, SelectedIndex = 0 };
+        panel.Children.Add(Row("动画时长单位", _unitCombo));
 
         _effect = new ComboBox { Width = 160, ItemsSource = new[] { "渐显渐出", "弹入弹出", "滑入滑出", "打字机" } };
         panel.Children.Add(Row("淡入淡出特效", _effect));
@@ -78,30 +90,40 @@ public class AdvancedReminderSettingsControl : ActionSettingsControlBase<Advance
         _position = new ComboBox { Width = 200, ItemsSource = new[] { "屏幕上方", "屏幕下方", "屏幕左侧", "屏幕右侧" } };
         panel.Children.Add(Row("提醒位置", _position));
 
-        panel.Children.Add(new TextBlock
+        // 圆圈动画区块：仅渐显渐出/打字机时显示
+        _circlePanel = new StackPanel { Spacing = 8 };
+        _circleHeader = new TextBlock
         {
-            Text = "圆圈动画（仅弹入弹出、滑入滑出有效）", FontSize = 14,
+            Text = "圆圈动画（仅渐显渐出、打字机有效）", FontSize = 14,
             FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0)
-        });
+        };
+        _circlePanel.Children.Add(_circleHeader);
         _shrinkIn = new CheckBox { Content = "弹入时缩小成圆圈" };
-        panel.Children.Add(_shrinkIn);
+        _circlePanel.Children.Add(_shrinkIn);
         _shrinkOut = new CheckBox { Content = "弹出时也缩小成圆圈" };
-        panel.Children.Add(_shrinkOut);
+        _circlePanel.Children.Add(_shrinkOut);
         _iconCombo = new ComboBox { Width = 200, ItemsSource = Icons.Select(i => i.Label).ToArray(), SelectedIndex = 0 };
-        panel.Children.Add(Row("圆圈图标", _iconCombo));
-        _iconSize = Num(16m, 72m, 2m, 100);
-        panel.Children.Add(Row("圆圈图标大小（不超过字体大小）", _iconSize));
+        _circlePanel.Children.Add(Row("圆圈图标", _iconCombo));
+        _localIconPath = new TextBox { Width = 300, IsReadOnly = true, Watermark = "未选择本地图片" };
+        _circlePanel.Children.Add(Row("本地图标", _localIconPath));
         _contentEffect = new ComboBox { Width = 160, ItemsSource = new[] { "打字机", "渐显渐出" } };
-        panel.Children.Add(Row("圆圈展开后内容效果", _contentEffect));
+        _circlePanel.Children.Add(Row("圆圈展开后内容效果", _contentEffect));
+        panel.Children.Add(_circlePanel);
 
         Content = panel;
         AttachedToVisualTree += (_, _) => LoadFromSettings();
 
         _textBox.TextChanged += (_, _) => { if (_loaded) Settings.Text = _textBox.Text ?? string.Empty; };
         _duration.ValueChanged += (_, _) => { if (_loaded) Settings.DurationSeconds = ClampD(_duration.Value, .5, 99, 3); };
-        _showAnim.ValueChanged += (_, _) => { if (_loaded) Settings.ShowAnimationMs = ClampD(_showAnim.Value, 20, 10000, 400); };
-        _hideAnim.ValueChanged += (_, _) => { if (_loaded) Settings.HideAnimationMs = ClampD(_hideAnim.Value, 20, 10000, 400); };
-        _effect.SelectionChanged += (_, _) => { if (_loaded) Settings.Effect = _effect.SelectedIndex; };
+        _showAnim.ValueChanged += (_, _) => { if (_loaded) Settings.ShowAnimationMs = ToMs(ClampD(_showAnim.Value, .02, 10000, 400), _unitCombo.SelectedIndex); };
+        _hideAnim.ValueChanged += (_, _) => { if (_loaded) Settings.HideAnimationMs = ToMs(ClampD(_hideAnim.Value, .02, 10000, 400), _unitCombo.SelectedIndex); };
+        _unitCombo.SelectionChanged += (_, _) => OnUnitChanged();
+        _effect.SelectionChanged += (_, _) =>
+        {
+            if (!_loaded) return;
+            Settings.Effect = _effect.SelectedIndex;
+            UpdateCircleVisibility();
+        };
         _bg.ColorChanged += (_, e) => { if (_loaded) Settings.BackgroundColor = e.NewColor; };
         _fg.ColorChanged += (_, e) => { if (_loaded) Settings.TextColor = e.NewColor; };
         _font.SelectionChanged += (_, _) => { if (_loaded) Settings.FontFamily = Fonts[Math.Clamp(_font.SelectedIndex, 0, Fonts.Length - 1)].Family; };
@@ -109,19 +131,75 @@ public class AdvancedReminderSettingsControl : ActionSettingsControlBase<Advance
         _position.SelectionChanged += (_, _) => { if (_loaded) Settings.Position = _position.SelectedIndex; };
         _shrinkIn.IsCheckedChanged += (_, _) => { if (_loaded) Settings.ShrinkToCircle = _shrinkIn.IsChecked == true; };
         _shrinkOut.IsCheckedChanged += (_, _) => { if (_loaded) Settings.ShrinkOnExit = _shrinkOut.IsChecked == true; };
-        _iconCombo.SelectionChanged += (_, _) =>
-        {
-            if (!_loaded) return;
-            var i = Math.Clamp(_iconCombo.SelectedIndex, 0, Icons.Length - 1);
-            Settings.IconGlyph = Icons[i].Glyph;
-        };
-        _iconSize.ValueChanged += (_, _) =>
-        {
-            if (!_loaded) return;
-            var max = Math.Max(16, Settings.FontSize);
-            Settings.IconSize = (int)ClampD(_iconSize.Value, 16, max, Math.Min(64, max));
-        };
+        _iconCombo.SelectionChanged += (_, _) => OnIconSelected();
         _contentEffect.SelectionChanged += (_, _) => { if (_loaded) Settings.ContentEffect = _contentEffect.SelectedIndex; };
+    }
+
+    private void OnUnitChanged()
+    {
+        if (!_loaded || _syncingUnit) return;
+        var unit = _unitCombo.SelectedIndex;
+        Settings.AnimTimeUnit = unit;
+        _syncingUnit = true;
+        _showAnim.Value = (decimal)FromMs(Settings.ShowAnimationMs, unit);
+        _hideAnim.Value = (decimal)FromMs(Settings.HideAnimationMs, unit);
+        _showAnim.Minimum = unit == 1 ? 0.02m : 20m;
+        _hideAnim.Minimum = unit == 1 ? 0.02m : 20m;
+        _showAnim.Increment = unit == 1 ? 0.1m : 50m;
+        _hideAnim.Increment = unit == 1 ? 0.1m : 50m;
+        _syncingUnit = false;
+    }
+
+    private void OnIconSelected()
+    {
+        if (!_loaded) return;
+        var i = Math.Clamp(_iconCombo.SelectedIndex, 0, Icons.Length - 1);
+        var glyph = Icons[i].Glyph;
+        if (glyph == "__local__")
+        {
+            _ = PickLocalIconAsync();
+            return;
+        }
+        Settings.IconGlyph = glyph;
+        Settings.IconFilePath = string.Empty;
+        _localIconPath.Text = string.Empty;
+    }
+
+    private async Task PickLocalIconAsync()
+    {
+        try
+        {
+            var top = TopLevel.GetTopLevel(this);
+            if (top?.StorageProvider is null) return;
+            var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "选择本地图标",
+                AllowMultiple = false,
+                FileTypeFilter = new[]
+                {
+                    new FilePickerFileType("图片") { Patterns = new[] { "*.png", "*.jpg", "*.jpeg", "*.bmp", "*.gif" } }
+                }
+            });
+            if (files.Count == 0)
+            {
+                // 取消时回退到企鹅默认
+                var idx = Array.FindIndex(Icons, x => x.Glyph == "default");
+                _iconCombo.SelectedIndex = idx >= 0 ? idx : 0;
+                return;
+            }
+            var path = files[0].TryGetLocalPath() ?? string.Empty;
+            Settings.IconFilePath = path;
+            Settings.IconGlyph = string.Empty;
+            _localIconPath.Text = path;
+        }
+        catch { /* 忽略 */ }
+    }
+
+    private void UpdateCircleVisibility()
+    {
+        // 仅渐显渐出(0)、打字机(3)显示圆圈选项
+        var visible = _effect.SelectedIndex == 0 || _effect.SelectedIndex == 3;
+        _circlePanel.IsVisible = visible;
     }
 
     private void LoadFromSettings()
@@ -130,14 +208,13 @@ public class AdvancedReminderSettingsControl : ActionSettingsControlBase<Advance
         _loaded = true;
         var s = Settings;
 
-        // 新建提醒：套用设置页配置的全局默认值（保留用户填写的提醒文本）
         if (s.UsesDefaults)
         {
             var d = PluginSettingsService.Current;
-            // 提醒文本由用户自行填写，不在默认值覆盖范围内
             s.DurationSeconds = d.ReminderDurationSeconds;
             s.ShowAnimationMs = d.ReminderShowAnimationMs;
             s.HideAnimationMs = d.ReminderHideAnimationMs;
+            s.AnimTimeUnit = d.ReminderAnimTimeUnit;
             s.Effect = d.ReminderEffect;
             s.BackgroundColor = d.ReminderBackgroundColor;
             s.TextColor = d.ReminderTextColor;
@@ -147,14 +224,24 @@ public class AdvancedReminderSettingsControl : ActionSettingsControlBase<Advance
             s.ShrinkToCircle = d.ReminderShrinkToCircle;
             s.ShrinkOnExit = d.ReminderShrinkOnExit;
             s.IconGlyph = d.ReminderIconGlyph;
-            s.IconSize = d.ReminderIconSize;
+            s.IconFilePath = d.ReminderIconFilePath;
+            s.IconSize = s.FontSize;
             s.ContentEffect = d.ReminderContentEffect;
             s.UsesDefaults = false;
         }
+
         _textBox.Text = s.Text;
         _duration.Value = (decimal)s.DurationSeconds;
-        _showAnim.Value = (decimal)s.ShowAnimationMs;
-        _hideAnim.Value = (decimal)s.HideAnimationMs;
+        var unit = Math.Clamp(s.AnimTimeUnit, 0, 1);
+        _syncingUnit = true;
+        _unitCombo.SelectedIndex = unit;
+        _showAnim.Minimum = unit == 1 ? 0.02m : 20m;
+        _hideAnim.Minimum = unit == 1 ? 0.02m : 20m;
+        _showAnim.Increment = unit == 1 ? 0.1m : 50m;
+        _hideAnim.Increment = unit == 1 ? 0.1m : 50m;
+        _showAnim.Value = (decimal)FromMs(s.ShowAnimationMs, unit);
+        _hideAnim.Value = (decimal)FromMs(s.HideAnimationMs, unit);
+        _syncingUnit = false;
         _effect.SelectedIndex = Math.Clamp(s.Effect, 0, 3);
         _bg.Color = s.BackgroundColor;
         _fg.Color = s.TextColor;
@@ -164,22 +251,29 @@ public class AdvancedReminderSettingsControl : ActionSettingsControlBase<Advance
         _position.SelectedIndex = Math.Clamp(s.Position, 0, 3);
         _shrinkIn.IsChecked = s.ShrinkToCircle;
         _shrinkOut.IsChecked = s.ShrinkOnExit;
-        var iconIdx = Array.FindIndex(Icons, i => i.Glyph == (s.IconGlyph ?? string.Empty));
-        _iconCombo.SelectedIndex = iconIdx >= 0 ? iconIdx : 0;
-        var iconMax = Math.Max(16, Math.Min(72, s.FontSize));
-        _iconSize.Maximum = iconMax;
-        _iconSize.Value = Math.Clamp(s.IconSize, 16, iconMax);
+
+        if (!string.IsNullOrWhiteSpace(s.IconFilePath))
+        {
+            var localIdx = Array.FindIndex(Icons, x => x.Glyph == "__local__");
+            _iconCombo.SelectedIndex = localIdx;
+            _localIconPath.Text = s.IconFilePath;
+        }
+        else
+        {
+            var iconIdx = Array.FindIndex(Icons, i => i.Glyph == (s.IconGlyph ?? string.Empty));
+            _iconCombo.SelectedIndex = iconIdx >= 0 ? iconIdx : 0;
+            _localIconPath.Text = string.Empty;
+        }
         _contentEffect.SelectedIndex = Math.Clamp(s.ContentEffect, 0, 1);
+        UpdateCircleVisibility();
     }
+
+    private static double ToMs(double value, int unit) => unit == 1 ? value * 1000.0 : value;
+    private static double FromMs(double ms, int unit) => unit == 1 ? ms / 1000.0 : ms;
 
     private static NumericUpDown Num(decimal min, decimal max, decimal inc, int width, string? fmt = null)
     {
-        var n = new NumericUpDown
-        {
-            Minimum = min, Maximum = max, Increment = inc, Width = width
-        };
-        // 低版本 Avalonia 不接受 null FormatString，且 Value 必须初始化，
-        // 否则附加到可视树时 ConvertValueToText() 抛 NullReferenceException。
+        var n = new NumericUpDown { Minimum = min, Maximum = max, Increment = inc, Width = width };
         if (!string.IsNullOrEmpty(fmt)) n.FormatString = fmt;
         n.Value = min;
         return n;
@@ -195,7 +289,7 @@ public class AdvancedReminderSettingsControl : ActionSettingsControlBase<Advance
             Orientation = Orientation.Horizontal, Spacing = 8,
             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 4)
         };
-        panel.Children.Add(new TextBlock { Text = label, Width = 190, VerticalAlignment = VerticalAlignment.Center });
+        panel.Children.Add(new TextBlock { Text = label, Width = 130, VerticalAlignment = VerticalAlignment.Center });
         panel.Children.Add(control);
         return panel;
     }

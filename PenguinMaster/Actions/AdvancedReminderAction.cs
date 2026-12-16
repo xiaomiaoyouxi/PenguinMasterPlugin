@@ -22,6 +22,7 @@ public class AdvancedReminderAction : ActionBase<AdvancedReminderSettings>
             DurationSeconds = s.DurationSeconds,
             ShowAnimationMs = s.ShowAnimationMs,
             HideAnimationMs = s.HideAnimationMs,
+            AnimTimeUnit = s.AnimTimeUnit,
             Effect = s.Effect,
             BackgroundColor = s.BackgroundColor,
             TextColor = s.TextColor,
@@ -31,6 +32,7 @@ public class AdvancedReminderAction : ActionBase<AdvancedReminderSettings>
             ShrinkToCircle = s.ShrinkToCircle,
             ShrinkOnExit = s.ShrinkOnExit,
             IconGlyph = s.IconGlyph,
+            IconFilePath = s.IconFilePath,
             IconSize = s.IconSize,
             ContentEffect = s.ContentEffect
         };

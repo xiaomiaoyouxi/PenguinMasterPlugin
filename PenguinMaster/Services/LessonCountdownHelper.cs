@@ -24,32 +24,38 @@ public static class LessonCountdownHelper
         catch { return int.MaxValue; }
     }
 
-    /// <summary>距离上课剩余秒数（下一节课开始）；无课时返回 int.MaxValue。</summary>
+    /// <summary>
+    /// 距离上课剩余秒数。仅统计「从休息切换到上课」的真正上课开始时刻：
+    /// - 连堂（前一节也是上课）不算新的上课开始，避免下节课前误触发；
+    /// - 连续多个休息时，取最后一个休息结束后真正上课的时刻，避免第一个休息误触发。
+    /// 无符合条件的时刻返回 int.MaxValue。
+    /// </summary>
     public static int SecondsToNextClass(ILessonsService lessons, IExactTimeService time)
     {
         try
         {
             var now = time.GetCurrentLocalDateTime();
             var today = now.Date;
-
-            // 当前处于课间且下一节上课时间已知时直接取
-            var current = lessons.CurrentTimeLayoutItem;
-            if (current is not null && current != TimeLayoutItem.Empty && current.TimeType == 1)
-            {
-                var nextStart = today + current.EndTime;
-                if (nextStart > now) return (int)Math.Ceiling((nextStart - now).TotalSeconds);
-            }
-
             var plan = lessons.CurrentClassPlan;
-            if (plan?.TimeLayout is not null)
+            if (plan?.TimeLayout is null) return int.MaxValue;
+
+            var sorted = plan.TimeLayout.Layouts
+                .OrderBy(x => x.StartTime)
+                .ToList();
+
+            for (var i = 0; i < sorted.Count; i++)
             {
-                foreach (var item in plan.TimeLayout.Layouts)
-                {
-                    if (item.TimeType != 0) continue;
-                    var start = today + item.StartTime;
-                    if (start > now && start - now < TimeSpan.FromHours(24))
-                        return (int)Math.Ceiling((start - now).TotalSeconds);
-                }
+                var item = sorted[i];
+                if (item.TimeType != 0) continue; // 只看上课项
+
+                var start = today + item.StartTime;
+                if (start <= now || start - now >= TimeSpan.FromHours(24)) continue;
+
+                // 真正的上课开始：前一项不是上课（即前面是休息或为当天第一项）。
+                // 连堂时前一项也是上课，跳过，避免在两节连堂之间误触发。
+                if (i > 0 && sorted[i - 1].TimeType == 0) continue;
+
+                return (int)Math.Ceiling((start - now).TotalSeconds);
             }
             return int.MaxValue;
         }

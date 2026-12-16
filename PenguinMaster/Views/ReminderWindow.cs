@@ -73,8 +73,8 @@ public sealed class ReminderWindow : Window
 
         _icon = new Grid
         {
-            Width = Math.Clamp(settings.IconSize, 16, 256),
-            Height = Math.Clamp(settings.IconSize, 16, 256),
+            Width = IconSize,
+            Height = IconSize,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             IsVisible = UseCircleIntro,
@@ -103,9 +103,7 @@ public sealed class ReminderWindow : Window
 
         _cardW = Math.Max(320, Math.Min(1200, _fullText.Length * Math.Max(10, fontSize) + 120));
         Width = _cardW;
-        Height = UseCircleIntro
-            ? Math.Max(120, Math.Clamp(settings.IconSize, 16, 256) + 40)
-            : Math.Max(80, fontSize * 2 + 40);
+        Height = Math.Max(80, fontSize * 2 + 40);
         _cardH = Height;
 
         CanResize = false;
@@ -121,29 +119,36 @@ public sealed class ReminderWindow : Window
         _timer.Tick += OnTick;
     }
 
-    // 仅「渐显渐出」(0) 与「弹入弹出」(1) 支持圆圈动画
-    private bool UseCircleIntro => _settings.ShrinkToCircle && (_settings.Effect == 0 || _settings.Effect == 1);
+    // 圆圈动画仅「渐显渐出」(0) 与「打字机」(3) 支持
+    private bool UseCircleIntro => _settings.ShrinkToCircle && (_settings.Effect == 0 || _settings.Effect == 3);
+
+    // 图标大小始终等于字体大小
+    private int IconSize => _fontSize;
+
+    // 圆圈直径：图标大小 + 内边距
+    private double CircleSide => IconSize + 48.0;
+
+    private double _circleStartY;
 
     private void BuildIconContent()
     {
         var glyph = _settings.IconGlyph;
+        var localPath = _settings.IconFilePath;
+
+        // 优先本地图片
+        if (!string.IsNullOrWhiteSpace(localPath) && File.Exists(localPath))
+        {
+            TryAddImage(localPath);
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(glyph) || glyph == "default")
         {
             // 默认：抠图后的企鹅图标，居中显示
-            try
-            {
-                var path = Path.Combine(
-                    Path.GetDirectoryName(typeof(ReminderWindow).Assembly.Location) ?? AppContext.BaseDirectory,
-                    "penguin-cutout.png");
-                if (File.Exists(path))
-                    ((Grid)_icon).Children.Add(new Image
-                    {
-                        Source = new Bitmap(path), Stretch = Stretch.Uniform,
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        VerticalAlignment = VerticalAlignment.Center
-                    });
-            }
-            catch { /* 图标加载失败则留空 */ }
+            var path = Path.Combine(
+                Path.GetDirectoryName(typeof(ReminderWindow).Assembly.Location) ?? AppContext.BaseDirectory,
+                "penguin-cutout.png");
+            TryAddImage(path);
         }
         else
         {
@@ -152,12 +157,27 @@ public sealed class ReminderWindow : Window
             {
                 Text = glyph,
                 FontFamily = new FontFamily("Segoe Fluent Icons"),
-                FontSize = Math.Clamp(_settings.IconSize, 16, 256),
+                FontSize = IconSize,
                 Foreground = new SolidColorBrush(_settings.TextColor),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             });
         }
+    }
+
+    private void TryAddImage(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                ((Grid)_icon).Children.Add(new Image
+                {
+                    Source = new Bitmap(path), Stretch = Stretch.Uniform,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+        }
+        catch { /* 图标加载失败则留空 */ }
     }
 
     protected override void OnOpened(EventArgs e)
@@ -194,10 +214,10 @@ public sealed class ReminderWindow : Window
             default:
                 _finalX = area.X + (area.Width - wPx) / 2.0;
                 var uiBottom = GetMainUiBottomPx();
-                // 上限：最多下移到屏幕高度的 1/4，避免异常检测导致提醒跑到屏幕中部
-                var maxTop = area.Y + Math.Max(60, area.Height / 4);
-                var top = uiBottom > area.Y ? uiBottom + 10 : area.Y + 10;
-                _finalY = Math.Min(top, maxTop);
+                // 紧贴主界面下方；检测不到时贴屏幕顶部
+                _finalY = uiBottom > area.Y ? uiBottom + 8 : area.Y + 8;
+                // 兜底：不得超过工作区底部减去窗口高度
+                _finalY = Math.Min(_finalY, area.Y + area.Height - hPx - 4);
                 break;
         }
         _finalX = Math.Max(area.X, _finalX);
@@ -237,10 +257,11 @@ public sealed class ReminderWindow : Window
                 if (!pids.Contains(pid) || !IsWindowVisible(hWnd)) return true;
                 var rect = new RECT();
                 if (!GetWindowRect(hWnd, ref rect)) return true;
-                // 只统计贴近屏幕顶部、且高度像主界面（<=240px）的窗口，
-                // 排除全屏/大窗口，避免提醒被推到很下面。
+                // 统计贴近屏幕顶部、高度不像全屏的主界面窗口。
+                // 希沃主界面在多行时可达 300~400px，放宽上限但排除接近全屏的窗口。
                 var height = rect.Bottom - rect.Top;
-                if (rect.Top <= 8 && height > 0 && height <= 240 && rect.Bottom > bottom) bottom = rect.Bottom;
+                // 主界面高度通常不超过 540px，排除接近全屏的大窗口
+                if (rect.Top <= 8 && height > 0 && height < 540 && rect.Bottom > bottom) bottom = rect.Bottom;
                 return true;
             }, IntPtr.Zero);
             return bottom;
@@ -266,12 +287,14 @@ public sealed class ReminderWindow : Window
         _card.Opacity = _settings.Effect == 1 || _settings.Effect == 2 ? 1 : 0;
         if (UseCircleIntro)
         {
-            // 圆圈阶段：窗口强制正方形 + 圆角 999，保证是纯圆形，图标居中
-            var circleSide = Math.Clamp(_settings.IconSize, 16, 256) + 48;
-            Width = circleSide;
-            Height = circleSide;
+            // 圆圈阶段：从目标中心上方落下，纯圆形（正方形 + 圆角999），图标居中
+            Width = CircleSide;
+            Height = CircleSide;
+            // 圆圈中心与最终卡片中心水平对齐，垂直从上方 56px 处开始
+            _circleStartY = _finalY + (_cardH - CircleSide) / 2.0 - 56;
+            SetPos(_finalX + (_cardW - CircleSide) / 2.0, _circleStartY);
             _card.CornerRadius = new CornerRadius(999);
-            _card.RenderTransform = new ScaleTransform(0.5, 0.5);
+            _card.RenderTransform = new ScaleTransform(0.6, 0.6);
         }
         else if (_settings.Effect == 2)
         {
@@ -385,7 +408,7 @@ public sealed class ReminderWindow : Window
     private void ApplyFullyShown()
     {
         // 从圆圈恢复为文本卡片尺寸
-        if (UseCircleIntro && Math.Abs(Width - _cardW) > 0.5) { Width = _cardW; Height = Math.Max(80, _fontSize * 2 + 40); }
+        if (UseCircleIntro && Math.Abs(Width - _cardW) > 0.5) { Width = _cardW; Height = _cardH; }
         SetPos(_finalX, _finalY);
         _card.Opacity = 1;
         _card.RenderTransform = null;
@@ -410,18 +433,29 @@ public sealed class ReminderWindow : Window
 
     private void ApplyCircleIntro(double t)
     {
-        // 圆圈阶段：缩放 0.5→1，图标显示；后 40% 图标淡出、文本按内容效果出现、圆角展开
-        if (t < 0.6)
+        // 圆圈从目标中心上方落下并放大（前 55%），随后拉长成文本卡片（后 45%）
+        if (t < 0.55)
         {
-            var s = 0.5 + 0.5 * Ease(t / 0.6);
+            var q = Ease(t / 0.55);
+            var s = 0.6 + 0.4 * q;
             _card.RenderTransform = new ScaleTransform(s, s);
+            var y = Lerp(_circleStartY, _finalY + (_cardH - CircleSide) / 2.0, q);
+            SetPos(_finalX + (_cardW - CircleSide) / 2.0, y);
+            _card.CornerRadius = new CornerRadius(999);
+            _icon.IsVisible = true;
             _icon.Opacity = 1;
             _text.Opacity = 0;
         }
         else
         {
-            var q = (t - 0.6) / 0.4;
+            var q = Ease((t - 0.55) / 0.45);
+            // 拉长：宽度从圆直径增长到卡片宽，位置从圆中心回到 final 卡片左上角
+            Width = Lerp(CircleSide, _cardW, q);
+            var x = Lerp(_finalX + (_cardW - CircleSide) / 2.0, _finalX, q);
+            var y = Lerp(_finalY + (_cardH - CircleSide) / 2.0, _finalY, q);
+            SetPos(x, y);
             _card.RenderTransform = null;
+            _card.CornerRadius = new CornerRadius(Lerp(999, _radiusExpanded, q));
             _icon.Opacity = 1 - q;
             if (q >= 1) _icon.IsVisible = false;
             _text.Opacity = q;

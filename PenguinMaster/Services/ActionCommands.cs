@@ -21,7 +21,9 @@ public static class ActionCommands
     private static string RunHta(string name)
     {
         var path = HtaPath(name).Replace("'", "''");
-        return $"Start-Process -FilePath '{MshtaPath}' -ArgumentList '\"{path}\"' | Out-Null;";
+        // 必须用 Normal 窗口启动：隐藏窗口会导致 HTA 的 window_onload/focus 失效、
+        // SetTopMost 取不到主窗口句柄，这正是关闭应用/息屏不执行的根因。
+        return $"Start-Process -FilePath '{MshtaPath}' -ArgumentList '\"{path}\"' -WindowStyle Normal | Out-Null;";
     }
 
     private static string Header() => "$ErrorActionPreference = 'SilentlyContinue';\n";

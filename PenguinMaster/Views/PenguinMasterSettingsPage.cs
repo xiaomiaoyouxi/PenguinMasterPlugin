@@ -20,18 +20,29 @@ public class PenguinMasterSettingsPage : SettingsPageBase
     private readonly PluginSettings _settings;
     private ComboBox _versionCombo = null!;
     private StackPanel _changelogPanel = null!;
+    private int _lastAnimUnit = -1;
 
     // 更新公告数据（版本从新到旧）
     private static readonly (string Version, string[] Items)[] Changelog =
     {
+        ("1.2.2", new[]
+        {
+            "精简插件简介与功能列表，去除多余说明。",
+            "修复屏幕上方提醒未躲避主界面的问题。",
+            "动画时长单位可自由选择毫秒或秒。",
+            "关闭应用与息屏恢复原版强制置顶逻辑，修复不执行的问题。",
+            "圆圈功能仅渐显渐出、打字机可用，圆圈落下后拉长显示内容。",
+            "图标大小默认等于字体大小，可选本地图片或官方图标。",
+            "修复距离上课监测在连堂与连续休息时误触发的问题。"
+        }),
         ("1.2.1", new[]
         {
             "修复新建高级提醒未套用设置页默认值的问题。",
             "更新插件简介与功能列表，便于在插件市场按功能搜索。",
             "修复渐显渐出在多显示器下出现重影、提醒位置异常的问题。",
             "修复屏幕上方提醒位置过低的检测逻辑。",
-            "高级提醒圆圈改为纯圆形，默认显示抠图后的企鹅图标（居中），图标大小不超过字体大小。",
-            "圆圈动画仅渐显渐出、弹入弹出可用；图标改为官方图标库选择。",
+            "高级提醒圆圈改为纯圆形，默认显示抠图后的企鹅图标，图标大小不超过字体大小。",
+            "圆圈动画仅渐显渐出、弹入弹出可用，图标改为官方图标库选择。",
             "提醒文字始终上下居中。"
         }),
         ("1.1.9", new[]
@@ -107,12 +118,30 @@ public class PenguinMasterSettingsPage : SettingsPageBase
         });
 
         var duration = Num(0.5m, 99m, 0.5m, "F1", _settings.ReminderDurationSeconds);
-        panel.Children.Add(Row("提醒时间（秒）", duration));
+        panel.Children.Add(Row("提醒时间", duration));
 
-        var showAnim = Num(20m, 10000m, 50m, "F0", _settings.ReminderShowAnimationMs);
-        panel.Children.Add(Row("出现动画时长（毫秒）", showAnim));
-        var hideAnim = Num(20m, 10000m, 50m, "F0", _settings.ReminderHideAnimationMs);
-        panel.Children.Add(Row("消失动画时长（毫秒）", hideAnim));
+        var unitCombo = new ComboBox
+        {
+            Width = 100, ItemsSource = new[] { "毫秒", "秒" },
+            SelectedIndex = Math.Clamp(_settings.ReminderAnimTimeUnit, 0, 1)
+        };
+        panel.Children.Add(Row("动画时长单位", unitCombo));
+
+        var showAnim = Num(0.02m, 10000m, 0.1m, "F2", AnimDisplay(_settings.ReminderShowAnimationMs, unitCombo.SelectedIndex));
+        panel.Children.Add(Row("出现动画时长", showAnim));
+        var hideAnim = Num(0.02m, 10000m, 0.1m, "F2", AnimDisplay(_settings.ReminderHideAnimationMs, unitCombo.SelectedIndex));
+        panel.Children.Add(Row("消失动画时长", hideAnim));
+        _lastAnimUnit = Math.Clamp(unitCombo.SelectedIndex, 0, 1);
+        unitCombo.SelectionChanged += (_, _) =>
+        {
+            var newUnit = Math.Clamp(unitCombo.SelectedIndex, 0, 1);
+            if (newUnit == _lastAnimUnit) return;
+            var showMs = AnimToMs(Clamp(showAnim.Value, 0.02, 10000, 400), _lastAnimUnit);
+            var hideMs = AnimToMs(Clamp(hideAnim.Value, 0.02, 10000, 400), _lastAnimUnit);
+            _lastAnimUnit = newUnit;
+            showAnim.Value = (decimal)AnimDisplay(showMs, newUnit);
+            hideAnim.Value = (decimal)AnimDisplay(hideMs, newUnit);
+        };
 
         var effect = new ComboBox
         {
@@ -158,12 +187,24 @@ public class PenguinMasterSettingsPage : SettingsPageBase
             Width = 200,
             ItemsSource = AdvancedReminderSettingsControl.Icons.Select(i => i.Label).ToArray()
         };
-        var iconIdx = Array.FindIndex(AdvancedReminderSettingsControl.Icons, i => i.Glyph == (_settings.ReminderIconGlyph ?? ""));
-        iconCombo.SelectedIndex = iconIdx >= 0 ? iconIdx : 0;
+        if (!string.IsNullOrWhiteSpace(_settings.ReminderIconFilePath))
+        {
+            var li = Array.FindIndex(AdvancedReminderSettingsControl.Icons, i => i.Glyph == "__local__");
+            iconCombo.SelectedIndex = li >= 0 ? li : 0;
+        }
+        else
+        {
+            var iconIdx = Array.FindIndex(AdvancedReminderSettingsControl.Icons, i => i.Glyph == (_settings.ReminderIconGlyph ?? ""));
+            iconCombo.SelectedIndex = iconIdx >= 0 ? iconIdx : 0;
+        }
         panel.Children.Add(Row("圆圈图标", iconCombo));
-        var iconSizeMax = Math.Max(16, Math.Min(72, (int)Math.Round(fontSize.Value)));
-        var iconSize = Num(16m, iconSizeMax, 2m, null, Math.Min(_settings.ReminderIconSize, iconSizeMax));
-        panel.Children.Add(Row("圆圈图标大小（不超过字体大小）", iconSize));
+        var localIcon = new TextBox
+        {
+            Width = 300, Text = _settings.ReminderIconFilePath ?? string.Empty,
+            Watermark = "本地图片路径，留空用官方图标"
+        };
+        panel.Children.Add(Row("本地图标路径", localIcon));
+        // 图标大小默认等于字体大小，不提供单独设置
 
         var contentEffect = new ComboBox
         {
@@ -176,9 +217,11 @@ public class PenguinMasterSettingsPage : SettingsPageBase
         var save = new Button { Content = "保存默认值", Width = 120, HorizontalAlignment = HorizontalAlignment.Left };
         save.Click += (_, _) =>
         {
+            var unit = Math.Clamp(unitCombo.SelectedIndex, 0, 1);
             _settings.ReminderDurationSeconds = Clamp(duration.Value, .5, 99, 3);
-            _settings.ReminderShowAnimationMs = Clamp(showAnim.Value, 20, 10000, 400);
-            _settings.ReminderHideAnimationMs = Clamp(hideAnim.Value, 20, 10000, 400);
+            _settings.ReminderAnimTimeUnit = unit;
+            _settings.ReminderShowAnimationMs = AnimToMs(Clamp(showAnim.Value, 0.02, 10000, 400), unit);
+            _settings.ReminderHideAnimationMs = AnimToMs(Clamp(hideAnim.Value, 0.02, 10000, 400), unit);
             _settings.ReminderEffect = effect.SelectedIndex;
             _settings.ReminderBackgroundColor = bg.Color;
             _settings.ReminderTextColor = fg.Color;
@@ -188,9 +231,12 @@ public class PenguinMasterSettingsPage : SettingsPageBase
             _settings.ReminderPosition = position.SelectedIndex;
             _settings.ReminderShrinkToCircle = shrinkIn.IsChecked == true;
             _settings.ReminderShrinkOnExit = shrinkOut.IsChecked == true;
-            _settings.ReminderIconGlyph = AdvancedReminderSettingsControl.Icons[
+            var iconGlyph = AdvancedReminderSettingsControl.Icons[
                 Math.Clamp(iconCombo.SelectedIndex, 0, AdvancedReminderSettingsControl.Icons.Length - 1)].Glyph;
-            _settings.ReminderIconSize = (int)Clamp(iconSize.Value, 16, iconSizeMax, 64);
+            _settings.ReminderIconFilePath = localIcon.Text ?? string.Empty;
+            _settings.ReminderIconGlyph = string.IsNullOrWhiteSpace(_settings.ReminderIconFilePath)
+                ? (iconGlyph == "__local__" ? "default" : iconGlyph) : iconGlyph;
+            _settings.ReminderIconSize = (int)Math.Round(fontSize.Value);
             _settings.ReminderContentEffect = contentEffect.SelectedIndex;
             PluginSettingsService.Save(_settings);
             status.Text = "已保存默认值。";
@@ -210,14 +256,18 @@ public class PenguinMasterSettingsPage : SettingsPageBase
         {
             Text = "企鹅大师 ClassIsland 超级插件", FontSize = 20, FontWeight = FontWeight.SemiBold
         });
-        panel.Children.Add(Para("一款面向教室（希沃白板）场景的 ClassIsland 插件，提供下课倒计时、自动化关应用/息屏、高级提醒与课表监测触发器。"));
-        panel.Children.Add(Section("主要功能"));
-        panel.Children.Add(Para("• 下课倒计时组件：按课表自动计算距离下课/上课的时间，支持自定义格式、颜色与进度条。"));
-        panel.Children.Add(Para("• 高级计时自动化：倒计时结束后关闭应用、息屏，或先关应用 5 秒后再息屏。"));
-        panel.Children.Add(Para("• 立即行动：立即关闭应用、立即息屏。"));
-        panel.Children.Add(Para("• 高级提醒：高度自定义的屏幕上提醒，支持多种动画与位置。"));
-        panel.Children.Add(Para("• 监测触发器：距离下课/上课还剩 N 秒时触发自动化流程。"));
-        panel.Children.Add(Para("• 兼容 ClassIsland 2.0 及以上所有版本。"));
+        panel.Children.Add(Para("面向教室希沃白板的 ClassIsland 多功能插件。下课上课倒计时组件，按课表自动计算。高级计时自动关闭应用与真正息屏。高级提醒支持文本、字体、颜色、动画特效与屏幕位置自定义。监测触发器支持距离下课或上课若干秒。立即关闭应用。立即息屏。"));
+        panel.Children.Add(Section("功能"));
+        panel.Children.Add(Para("• 下课倒计时组件"));
+        panel.Children.Add(Para("• 上课倒计时组件"));
+        panel.Children.Add(Para("• 高级计时关闭应用"));
+        panel.Children.Add(Para("• 高级计时息屏"));
+        panel.Children.Add(Para("• 高级计时关闭应用并息屏"));
+        panel.Children.Add(Para("• 立即关闭应用"));
+        panel.Children.Add(Para("• 立即息屏"));
+        panel.Children.Add(Para("• 高级提醒"));
+        panel.Children.Add(Para("• 距离下课监测触发器"));
+        panel.Children.Add(Para("• 距离上课监测触发器"));
         scroll.Content = panel;
         return scroll;
     }
@@ -251,7 +301,13 @@ public class PenguinMasterSettingsPage : SettingsPageBase
             Children = { new TextBlock { Text = "快速定位：", VerticalAlignment = VerticalAlignment.Center }, _versionCombo }
         });
         _changelogPanel = new StackPanel { Spacing = 6 };
-        _changelogScroll = new ScrollViewer { Content = _changelogPanel, Height = 480 };
+        // 高度自适应窗口，不再固定 480
+        _changelogScroll = new ScrollViewer
+        {
+            Content = _changelogPanel,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
         panel.Children.Add(_changelogScroll);
         RenderChangelog();
         return panel;
@@ -374,4 +430,7 @@ public class PenguinMasterSettingsPage : SettingsPageBase
 
     private static double Clamp(decimal? v, double min, double max, double fallback) =>
         v is null ? fallback : Math.Clamp((double)v.Value, min, max);
+
+    private static double AnimDisplay(double ms, int unit) => unit == 1 ? ms / 1000.0 : ms;
+    private static double AnimToMs(double value, int unit) => unit == 1 ? value * 1000.0 : value;
 }

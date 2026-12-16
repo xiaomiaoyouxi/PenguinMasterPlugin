@@ -20,6 +20,9 @@ public class PluginSettings
     /// <summary>默认消失动画时长（毫秒）。</summary>
     public double ReminderHideAnimationMs { get; set; } = 400;
 
+    /// <summary>默认动画时长单位：0-毫秒 1-秒。</summary>
+    public int ReminderAnimTimeUnit { get; set; } = 0;
+
     /// <summary>默认特效：0-渐显渐出 1-弹入弹出 2-滑入滑出 3-打字机。</summary>
     public int ReminderEffect { get; set; } = 0;
 
@@ -44,11 +47,14 @@ public class PluginSettings
     /// <summary>弹出时是否缩小成圆圈。</summary>
     public bool ReminderShrinkOnExit { get; set; } = false;
 
-    /// <summary>圆圈内官方图标字形（Segoe Fluent Icons），空=插件默认图标。</summary>
-    public string ReminderIconGlyph { get; set; } = string.Empty;
+    /// <summary>圆圈内官方图标字形（Segoe Fluent Icons）。"default"=企鹅抠图。</summary>
+    public string ReminderIconGlyph { get; set; } = "default";
 
-    /// <summary>圆圈内图标大小。</summary>
-    public int ReminderIconSize { get; set; } = 64;
+    /// <summary>圆圈内本地图标文件路径。非空优先于官方字形。</summary>
+    public string ReminderIconFilePath { get; set; } = string.Empty;
+
+    /// <summary>圆圈内图标大小。默认等于字体大小。</summary>
+    public int ReminderIconSize { get; set; } = 28;
 
     /// <summary>圆圈展开后内容出现效果：0-打字机 1-渐显渐出。</summary>
     public int ReminderContentEffect { get; set; } = 1;
