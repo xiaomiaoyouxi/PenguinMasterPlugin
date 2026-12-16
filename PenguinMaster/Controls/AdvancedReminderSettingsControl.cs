@@ -37,7 +37,8 @@ public class AdvancedReminderSettingsControl : ActionSettingsControlBase<Advance
     private NumericUpDown _duration = null!;
     private NumericUpDown _showAnim = null!;
     private NumericUpDown _hideAnim = null!;
-    private ComboBox _unitCombo = null!;
+    private ComboBox _showUnit = null!;
+    private ComboBox _hideUnit = null!;
     private ComboBox _effect = null!;
     private ColorPicker _bg = null!;
     private ColorPicker _fg = null!;
@@ -66,13 +67,12 @@ public class AdvancedReminderSettingsControl : ActionSettingsControlBase<Advance
         _duration = Num(0.5m, 99m, 0.5m, 100, "F1");
         panel.Children.Add(Row("提醒时间", _duration));
 
-        _showAnim = Num(0.02m, 10000m, 0.1m, 120, "F2");
-        panel.Children.Add(Row("出现动画时长", _showAnim));
-        _hideAnim = Num(0.02m, 10000m, 0.1m, 120, "F2");
-        panel.Children.Add(Row("消失动画时长", _hideAnim));
-
-        _unitCombo = new ComboBox { Width = 100, ItemsSource = new[] { "毫秒", "秒" }, SelectedIndex = 0 };
-        panel.Children.Add(Row("动画时长单位", _unitCombo));
+        _showAnim = Num(0.02m, 10000m, 0.1m, 120, "F0");
+        _hideAnim = Num(0.02m, 10000m, 0.1m, 120, "F0");
+        _showUnit = new ComboBox { Width = 80, ItemsSource = new[] { "毫秒", "秒" }, SelectedIndex = 0 };
+        _hideUnit = new ComboBox { Width = 80, ItemsSource = new[] { "毫秒", "秒" }, SelectedIndex = 0 };
+        panel.Children.Add(AnimRow("出现动画时长", _showAnim, _showUnit));
+        panel.Children.Add(AnimRow("消失动画时长", _hideAnim, _hideUnit));
 
         _effect = new ComboBox { Width = 160, ItemsSource = new[] { "渐显渐出", "弹入弹出", "滑入滑出", "打字机" } };
         panel.Children.Add(Row("淡入淡出特效", _effect));
@@ -115,9 +115,20 @@ public class AdvancedReminderSettingsControl : ActionSettingsControlBase<Advance
 
         _textBox.TextChanged += (_, _) => { if (_loaded) Settings.Text = _textBox.Text ?? string.Empty; };
         _duration.ValueChanged += (_, _) => { if (_loaded) Settings.DurationSeconds = ClampD(_duration.Value, .5, 99, 3); };
-        _showAnim.ValueChanged += (_, _) => { if (_loaded) Settings.ShowAnimationMs = ToMs(ClampD(_showAnim.Value, .02, 10000, 400), _unitCombo.SelectedIndex); };
-        _hideAnim.ValueChanged += (_, _) => { if (_loaded) Settings.HideAnimationMs = ToMs(ClampD(_hideAnim.Value, .02, 10000, 400), _unitCombo.SelectedIndex); };
-        _unitCombo.SelectionChanged += (_, _) => OnUnitChanged();
+        _showAnim.ValueChanged += (_, _) => { if (_loaded && !_syncingUnit) Settings.ShowAnimationMs = ToMs(ClampD(_showAnim.Value, .02, 10000, 400), Math.Clamp(_showUnit.SelectedIndex, 0, 1)); };
+        _hideAnim.ValueChanged += (_, _) => { if (_loaded && !_syncingUnit) Settings.HideAnimationMs = ToMs(ClampD(_hideAnim.Value, .02, 10000, 400), Math.Clamp(_hideUnit.SelectedIndex, 0, 1)); };
+        _showUnit.SelectionChanged += (_, _) =>
+        {
+            var u = Math.Clamp(_showUnit.SelectedIndex, 0, 1);
+            OnUnitChanged(u);
+            if (_hideUnit.SelectedIndex != u) _hideUnit.SelectedIndex = u;
+        };
+        _hideUnit.SelectionChanged += (_, _) =>
+        {
+            var u = Math.Clamp(_hideUnit.SelectedIndex, 0, 1);
+            OnUnitChanged(u);
+            if (_showUnit.SelectedIndex != u) _showUnit.SelectedIndex = u;
+        };
         _effect.SelectionChanged += (_, _) =>
         {
             if (!_loaded) return;
@@ -135,12 +146,19 @@ public class AdvancedReminderSettingsControl : ActionSettingsControlBase<Advance
         _contentEffect.SelectionChanged += (_, _) => { if (_loaded) Settings.ContentEffect = _contentEffect.SelectedIndex; };
     }
 
-    private void OnUnitChanged()
+    private int _currentUnit = 0;
+
+    private void OnUnitChanged(int unit)
     {
-        if (!_loaded || _syncingUnit) return;
-        var unit = _unitCombo.SelectedIndex;
+        if (!_loaded || _syncingUnit || unit == _currentUnit) return;
+        // 切换前：把当前显示值按旧单位换算为毫秒保存
+        Settings.ShowAnimationMs = ToMs(ClampD(_showAnim.Value, .02, 10000, 400), _currentUnit);
+        Settings.HideAnimationMs = ToMs(ClampD(_hideAnim.Value, .02, 10000, 400), _currentUnit);
+        _currentUnit = unit;
         Settings.AnimTimeUnit = unit;
         _syncingUnit = true;
+        _showAnim.FormatString = unit == 1 ? "F2" : "F0";
+        _hideAnim.FormatString = unit == 1 ? "F2" : "F0";
         _showAnim.Value = (decimal)FromMs(Settings.ShowAnimationMs, unit);
         _hideAnim.Value = (decimal)FromMs(Settings.HideAnimationMs, unit);
         _showAnim.Minimum = unit == 1 ? 0.02m : 20m;
@@ -233,8 +251,12 @@ public class AdvancedReminderSettingsControl : ActionSettingsControlBase<Advance
         _textBox.Text = s.Text;
         _duration.Value = (decimal)s.DurationSeconds;
         var unit = Math.Clamp(s.AnimTimeUnit, 0, 1);
+        _currentUnit = unit;
         _syncingUnit = true;
-        _unitCombo.SelectedIndex = unit;
+        _showUnit.SelectedIndex = unit;
+        _hideUnit.SelectedIndex = unit;
+        _showAnim.FormatString = unit == 1 ? "F2" : "F0";
+        _hideAnim.FormatString = unit == 1 ? "F2" : "F0";
         _showAnim.Minimum = unit == 1 ? 0.02m : 20m;
         _hideAnim.Minimum = unit == 1 ? 0.02m : 20m;
         _showAnim.Increment = unit == 1 ? 0.1m : 50m;
@@ -281,6 +303,18 @@ public class AdvancedReminderSettingsControl : ActionSettingsControlBase<Advance
 
     private static double ClampD(decimal? v, double min, double max, double fallback) =>
         v is null ? fallback : Math.Clamp((double)v.Value, min, max);
+
+    private static Control AnimRow(string label, Control number, Control unit)
+    {
+        var box = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 6,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        box.Children.Add(number);
+        box.Children.Add(unit);
+        return Row(label, box);
+    }
 
     private static Control Row(string label, Control control)
     {

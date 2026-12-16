@@ -25,6 +25,10 @@ public class PenguinMasterSettingsPage : SettingsPageBase
     // 更新公告数据（版本从新到旧）
     private static readonly (string Version, string[] Items)[] Changelog =
     {
+        ("1.2.3", new[]
+        {
+            "动画时长单位改为与数值同一行显示，毫秒用整数、秒用两位小数。"
+        }),
         ("1.2.2", new[]
         {
             "精简插件简介与功能列表，去除多余说明。",
@@ -120,28 +124,41 @@ public class PenguinMasterSettingsPage : SettingsPageBase
         var duration = Num(0.5m, 99m, 0.5m, "F1", _settings.ReminderDurationSeconds);
         panel.Children.Add(Row("提醒时间", duration));
 
-        var unitCombo = new ComboBox
-        {
-            Width = 100, ItemsSource = new[] { "毫秒", "秒" },
-            SelectedIndex = Math.Clamp(_settings.ReminderAnimTimeUnit, 0, 1)
-        };
-        panel.Children.Add(Row("动画时长单位", unitCombo));
+        var initUnit = Math.Clamp(_settings.ReminderAnimTimeUnit, 0, 1);
+        _lastAnimUnit = initUnit;
 
-        var showAnim = Num(0.02m, 10000m, 0.1m, "F2", AnimDisplay(_settings.ReminderShowAnimationMs, unitCombo.SelectedIndex));
-        panel.Children.Add(Row("出现动画时长", showAnim));
-        var hideAnim = Num(0.02m, 10000m, 0.1m, "F2", AnimDisplay(_settings.ReminderHideAnimationMs, unitCombo.SelectedIndex));
-        panel.Children.Add(Row("消失动画时长", hideAnim));
-        _lastAnimUnit = Math.Clamp(unitCombo.SelectedIndex, 0, 1);
-        unitCombo.SelectionChanged += (_, _) =>
+        // 数值框与单位下拉同一行，与「初始倒计时」的布局一致
+        var showAnim = Num(0.02m, 10000m, 0.1m, AnimFmt(initUnit), AnimDisplay(_settings.ReminderShowAnimationMs, initUnit));
+        var hideAnim = Num(0.02m, 10000m, 0.1m, AnimFmt(initUnit), AnimDisplay(_settings.ReminderHideAnimationMs, initUnit));
+        var showUnit = new ComboBox { Width = 80, ItemsSource = new[] { "毫秒", "秒" }, SelectedIndex = initUnit };
+        var hideUnit = new ComboBox { Width = 80, ItemsSource = new[] { "毫秒", "秒" }, SelectedIndex = initUnit };
+        showAnim.Width = 120; hideAnim.Width = 120;
+
+        void ApplyUnit(int newUnit)
         {
-            var newUnit = Math.Clamp(unitCombo.SelectedIndex, 0, 1);
             if (newUnit == _lastAnimUnit) return;
             var showMs = AnimToMs(Clamp(showAnim.Value, 0.02, 10000, 400), _lastAnimUnit);
             var hideMs = AnimToMs(Clamp(hideAnim.Value, 0.02, 10000, 400), _lastAnimUnit);
             _lastAnimUnit = newUnit;
+            showAnim.FormatString = AnimFmt(newUnit);
+            hideAnim.FormatString = AnimFmt(newUnit);
             showAnim.Value = (decimal)AnimDisplay(showMs, newUnit);
             hideAnim.Value = (decimal)AnimDisplay(hideMs, newUnit);
+        }
+        showUnit.SelectionChanged += (_, _) =>
+        {
+            var u = Math.Clamp(showUnit.SelectedIndex, 0, 1);
+            ApplyUnit(u);
+            if (hideUnit.SelectedIndex != u) hideUnit.SelectedIndex = u;
         };
+        hideUnit.SelectionChanged += (_, _) =>
+        {
+            var u = Math.Clamp(hideUnit.SelectedIndex, 0, 1);
+            ApplyUnit(u);
+            if (showUnit.SelectedIndex != u) showUnit.SelectedIndex = u;
+        };
+        panel.Children.Add(AnimRow("出现动画时长", showAnim, showUnit));
+        panel.Children.Add(AnimRow("消失动画时长", hideAnim, hideUnit));
 
         var effect = new ComboBox
         {
@@ -217,7 +234,7 @@ public class PenguinMasterSettingsPage : SettingsPageBase
         var save = new Button { Content = "保存默认值", Width = 120, HorizontalAlignment = HorizontalAlignment.Left };
         save.Click += (_, _) =>
         {
-            var unit = Math.Clamp(unitCombo.SelectedIndex, 0, 1);
+            var unit = Math.Clamp(_lastAnimUnit, 0, 1);
             _settings.ReminderDurationSeconds = Clamp(duration.Value, .5, 99, 3);
             _settings.ReminderAnimTimeUnit = unit;
             _settings.ReminderShowAnimationMs = AnimToMs(Clamp(showAnim.Value, 0.02, 10000, 400), unit);
@@ -433,4 +450,19 @@ public class PenguinMasterSettingsPage : SettingsPageBase
 
     private static double AnimDisplay(double ms, int unit) => unit == 1 ? ms / 1000.0 : ms;
     private static double AnimToMs(double value, int unit) => unit == 1 ? value * 1000.0 : value;
+
+    // 毫秒用整数显示，秒用两位小数
+    private static string AnimFmt(int unit) => unit == 1 ? "F2" : "F0";
+
+    private static Control AnimRow(string label, Control number, Control unit)
+    {
+        var box = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 6,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        box.Children.Add(number);
+        box.Children.Add(unit);
+        return Row(label, box);
+    }
 }
