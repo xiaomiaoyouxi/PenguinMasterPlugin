@@ -25,6 +25,13 @@ public class PenguinMasterSettingsPage : SettingsPageBase
     // 更新公告数据（版本从新到旧）
     private static readonly (string Version, string[] Items)[] Changelog =
     {
+        ("1.2.5", new[]
+        {
+            "修正圆圈动画仅在弹入弹出、滑入滑出时显示。",
+            "修复圆圈动画与主界面躲避位置冲突导致的动画轨迹异常。",
+            "延长提醒默认动画时长。",
+            "关闭应用与息屏改为内联脚本直接执行，不再依赖 mshta；修复中文系统下电源设置解析失败。"
+        }),
         ("1.2.4", new[]
         {
             "高级提醒设置改为「进入设置」按钮 + 独立设置窗口，缩短自动化面板。",

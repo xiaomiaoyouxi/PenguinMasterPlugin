@@ -14,10 +14,10 @@ public class AdvancedReminderSettings
     public double DurationSeconds { get; set; } = 3.0;
 
     /// <summary>出现动画时长（毫秒，可小数）。</summary>
-    public double ShowAnimationMs { get; set; } = 400;
+    public double ShowAnimationMs { get; set; } = 900;
 
     /// <summary>消失动画时长（毫秒，可小数）。</summary>
-    public double HideAnimationMs { get; set; } = 400;
+    public double HideAnimationMs { get; set; } = 700;
 
     /// <summary>动画时长单位：0-毫秒 1-秒。仅影响设置页显示，内部一律按毫秒存储。</summary>
     public int AnimTimeUnit { get; set; } = 0;

@@ -119,8 +119,8 @@ public sealed class ReminderWindow : Window
         _timer.Tick += OnTick;
     }
 
-    // 圆圈动画仅「渐显渐出」(0) 与「打字机」(3) 支持
-    private bool UseCircleIntro => _settings.ShrinkToCircle && (_settings.Effect == 0 || _settings.Effect == 3);
+    // 圆圈动画仅「弹入弹出」(1) 与「滑入滑出」(2) 支持
+    private bool UseCircleIntro => _settings.ShrinkToCircle && (_settings.Effect == 1 || _settings.Effect == 2);
 
     // 图标大小始终等于字体大小
     private int IconSize => _fontSize;
@@ -336,22 +336,26 @@ public sealed class ReminderWindow : Window
         switch (_settings.Effect)
         {
             case 1: // 弹入弹出：从屏幕外 → 目标 → 过冲 → 回弹（分两段）
-                if (t < 0.7)
+                if (!UseCircleIntro)
                 {
-                    var q = Ease(t / 0.7);
-                    SetPos(Lerp(_offX, _finalX, q), Lerp(_offY, _finalY, q));
-                }
-                else
-                {
-                    var q = (t - 0.7) / 0.3;
-                    var overshoot = Math.Sin(q * Math.PI) * (1 - q);
-                    SetPos(_finalX + _axisDx * 40 * overshoot * 2.5,
-                           _finalY + _axisDy * 40 * overshoot * 2.5);
+                    if (t < 0.7)
+                    {
+                        var q = Ease(t / 0.7);
+                        SetPos(Lerp(_offX, _finalX, q), Lerp(_offY, _finalY, q));
+                    }
+                    else
+                    {
+                        var q = (t - 0.7) / 0.3;
+                        var overshoot = Math.Sin(q * Math.PI) * (1 - q);
+                        SetPos(_finalX + _axisDx * 40 * overshoot * 2.5,
+                               _finalY + _axisDy * 40 * overshoot * 2.5);
+                    }
                 }
                 _card.Opacity = 1;
                 break;
             case 2: // 滑入滑出：平滑从屏幕外到目标，无过冲
-                SetPos(Lerp(_offX, _finalX, t), Lerp(_offY, _finalY, t));
+                if (!UseCircleIntro)
+                    SetPos(Lerp(_offX, _finalX, t), Lerp(_offY, _finalY, t));
                 _card.Opacity = 1;
                 break;
             case 3: // 打字机：逐字出现
@@ -371,21 +375,25 @@ public sealed class ReminderWindow : Window
         switch (_settings.Effect)
         {
             case 1: // 弹出：先过冲一点，再弹向屏幕外
-                if (t < 0.25)
+                if (!UseCircleIntro)
                 {
-                    var q = Math.Sin(t / 0.25 * Math.PI);
-                    SetPos(_finalX + _axisDx * 40 * q, _finalY + _axisDy * 40 * q);
-                }
-                else
-                {
-                    var q = Ease((t - 0.25) / 0.75);
-                    var startX = _finalX + _axisDx * 40;
-                    var startY = _finalY + _axisDy * 40;
-                    SetPos(Lerp(startX, _exitOffX, q), Lerp(startY, _exitOffY, q));
+                    if (t < 0.25)
+                    {
+                        var q = Math.Sin(t / 0.25 * Math.PI);
+                        SetPos(_finalX + _axisDx * 40 * q, _finalY + _axisDy * 40 * q);
+                    }
+                    else
+                    {
+                        var q = Ease((t - 0.25) / 0.75);
+                        var startX = _finalX + _axisDx * 40;
+                        var startY = _finalY + _axisDy * 40;
+                        SetPos(Lerp(startX, _exitOffX, q), Lerp(startY, _exitOffY, q));
+                    }
                 }
                 break;
             case 2: // 滑出：平滑滑向屏幕外
-                SetPos(Lerp(_finalX, _exitOffX, t), Lerp(_finalY, _exitOffY, t));
+                if (!UseCircleIntro)
+                    SetPos(Lerp(_finalX, _exitOffX, t), Lerp(_finalY, _exitOffY, t));
                 break;
             case 3: // 打字机消失：逐字消失
                 SetTypewriterText(1 - t, false);

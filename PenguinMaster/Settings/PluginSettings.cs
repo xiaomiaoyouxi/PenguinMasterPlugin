@@ -15,10 +15,10 @@ public class PluginSettings
     public double ReminderDurationSeconds { get; set; } = 3.0;
 
     /// <summary>默认出现动画时长（毫秒）。</summary>
-    public double ReminderShowAnimationMs { get; set; } = 400;
+    public double ReminderShowAnimationMs { get; set; } = 900;
 
     /// <summary>默认消失动画时长（毫秒）。</summary>
-    public double ReminderHideAnimationMs { get; set; } = 400;
+    public double ReminderHideAnimationMs { get; set; } = 700;
 
     /// <summary>默认动画时长单位：0-毫秒 1-秒。</summary>
     public int ReminderAnimTimeUnit { get; set; } = 0;

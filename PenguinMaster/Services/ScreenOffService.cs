@@ -72,8 +72,9 @@ public static class ScreenOffService
     {
         var output = RunPowerCfg("/query SCHEME_CURRENT SUB_VIDEO VIDEOIDLE");
 
-        var ac = ParseTimeout(output, "Current AC Power Setting Index", isHex: true);
-        var dc = ParseTimeout(output, "Current DC Power Setting Index", isHex: true);
+        // 兼容中文与英文 Windows 的 powercfg 标签
+        var ac = ParseTimeout(output, "(?:Current AC Power Setting Index|当前交流电源设置索引)", isHex: true);
+        var dc = ParseTimeout(output, "(?:Current DC Power Setting Index|当前直流电源设置索引)", isHex: true);
 
         if (ac is null || dc is null)
         {

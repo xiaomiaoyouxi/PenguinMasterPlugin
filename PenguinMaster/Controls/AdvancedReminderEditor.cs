@@ -88,7 +88,7 @@ public sealed class AdvancedReminderEditor : UserControl
         });
         _circlePanel.Children.Add(new TextBlock
         {
-            Text = "仅渐显渐出、打字机有效", FontSize = 12, Foreground = Brushes.Gray
+            Text = "仅弹入弹出、滑入滑出有效", FontSize = 12, Foreground = Brushes.Gray
         });
         _shrinkIn = new CheckBox { Content = "弹入时缩小成圆圈" };
         _circlePanel.Children.Add(_shrinkIn);
@@ -200,8 +200,8 @@ public sealed class AdvancedReminderEditor : UserControl
 
     private void UpdateCircleVisibility()
     {
-        // 仅渐显渐出(0)、打字机(3)显示圆圈选项
-        _circlePanel.IsVisible = _effect.SelectedIndex == 0 || _effect.SelectedIndex == 3;
+        // 仅弹入弹出(1)、滑入滑出(2)显示圆圈选项
+        _circlePanel.IsVisible = _effect.SelectedIndex == 1 || _effect.SelectedIndex == 2;
     }
 
     private void LoadFromSettings()
