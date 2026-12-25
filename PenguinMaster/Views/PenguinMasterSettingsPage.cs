@@ -22,38 +22,42 @@ public class PenguinMasterSettingsPage : SettingsPageBase
     private StackPanel _changelogPanel = null!;
     private int _lastAnimUnit = -1;
 
-    // 更新公告数据（版本从新到旧）
-    private static readonly (string Version, string[] Items)[] Changelog =
+    // 更新公告数据（版本从新到旧，日期为对应版本的发布日期）
+    private static readonly (string Version, string Date, string[] Items)[] Changelog =
     {
-        ("1.2.7", new[]
+        ("1.2.8", "2026-12-25", new[]
+        {
+            "更新公告为每个版本增加更新时间。"
+        }),
+        ("1.2.7", "2026-12-25", new[]
         {
             "兼容旧版已保存的官方图标：保留原字体渲染，更新后已有提醒的图标不会错位或消失。",
             "全部旧设置字段保持不变，自动化中已配置的高级提醒与计时任务无需重新设置。"
         }),
-        ("1.2.6", new[]
+        ("1.2.6", "2026-12-25", new[]
         {
             "图标动画区块仅在「弹入弹出」「滑入滑出」时显示，设置页默认值同步该逻辑。",
             "缩小成图标改为三选一：无、弹入时缩小成图标、弹入和弹出时都缩小成小图标。",
             "图标库改用 ClassIsland 官方图标接口，支持搜索与本地图片。",
             "关闭应用与息屏改为原版 HTA 字节级内嵌并可见启动，修复脚本不执行的问题。"
         }),
-        ("1.2.5", new[]
+        ("1.2.5", "2026-12-17", new[]
         {
             "修正圆圈动画仅在弹入弹出、滑入滑出时显示。",
             "修复圆圈动画与主界面躲避位置冲突导致的动画轨迹异常。",
             "延长提醒默认动画时长。",
             "关闭应用与息屏改为内联脚本直接执行，不再依赖 mshta；修复中文系统下电源设置解析失败。"
         }),
-        ("1.2.4", new[]
+        ("1.2.4", "2026-12-16", new[]
         {
             "高级提醒设置改为「进入设置」按钮 + 独立设置窗口，缩短自动化面板。",
             "圆圈选项按特效显隐逻辑移入独立设置窗口。"
         }),
-        ("1.2.3", new[]
+        ("1.2.3", "2026-12-16", new[]
         {
             "动画时长单位改为与数值同一行显示，毫秒用整数、秒用两位小数。"
         }),
-        ("1.2.2", new[]
+        ("1.2.2", "2026-12-16", new[]
         {
             "精简插件简介与功能列表，去除多余说明。",
             "修复屏幕上方提醒未躲避主界面的问题。",
@@ -63,7 +67,7 @@ public class PenguinMasterSettingsPage : SettingsPageBase
             "图标大小默认等于字体大小，可选本地图片或官方图标。",
             "修复距离上课监测在连堂与连续休息时误触发的问题。"
         }),
-        ("1.2.1", new[]
+        ("1.2.1", "2026-12-15", new[]
         {
             "修复新建高级提醒未套用设置页默认值的问题。",
             "更新插件简介与功能列表，便于在插件市场按功能搜索。",
@@ -73,49 +77,49 @@ public class PenguinMasterSettingsPage : SettingsPageBase
             "圆圈动画仅渐显渐出、弹入弹出可用，图标改为官方图标库选择。",
             "提醒文字始终上下居中。"
         }),
-        ("1.1.9", new[]
+        ("1.1.9", "2026-12-15", new[]
         {
             "修复 HTA 编码不匹配（UTF-8 文件声明为 gb2312）导致关闭应用/息屏不执行的问题。",
             "修复高级提醒设置中 NumericUpDown 空值导致的崩溃。"
         }),
-        ("1.1.8", new[]
+        ("1.1.8", "2026-12-15", new[]
         {
             "修复从旧版本无法更新到新版本的问题。",
             "设置页新增：修改高级提醒默认值、插件介绍、更新公告（可切换版本）、功能使用教程、联系作者（带复制按钮）。",
             "高级提醒新增出现/消失动画时长设置（毫秒，可小数）；打字机消失时逐字消失。",
             "弹入弹出改为「到位置→过冲→回弹」，与滑入滑出区分；新增弹入缩小圆圈+图标动画。"
         }),
-        ("1.1.7", new[]
+        ("1.1.7", "2026-12-14", new[]
         {
             "弹入弹出特效改为从屏幕边缘进出；高级提醒新增字体选择与左右位置。",
             "修复提醒定位：动态探测主界面高度；修复 HTA 无法执行。",
             "新增自动化触发器：距离下课/上课还剩 N 秒；设置页初步建立。"
         }),
-        ("1.1.6", new[]
+        ("1.1.6", "2026-12-10", new[]
         {
             "关闭/息屏 HTA 改回桌面希沃原版核心逻辑；新增高级提醒自动化。"
         }),
-        ("1.1.4", new[]
+        ("1.1.4", "2026-12-09", new[]
         {
             "下课倒计时三项元素可分别设置颜色；修复旧配置倒计时误变 1 秒。"
         }),
-        ("1.1.0", new[]
+        ("1.1.0", "2026-12-08", new[]
         {
             "高级计时可自由选择单位（秒/分/时）；新增立即关闭应用、立即息屏。"
         }),
-        ("1.0.35", new[]
+        ("1.0.35", "2026-12-07", new[]
         {
             "关闭应用与息屏改用 HTA 执行；修复设置页无法加载。"
         }),
-        ("1.0.34", new[]
+        ("1.0.34", "2026-12-01", new[]
         {
             "修复高级计时到点不执行：改为独立计时进程直接执行动作。"
         }),
-        ("1.0.1", new[]
+        ("1.0.1", "2026-11-30", new[]
         {
             "兼容性修复与新图标。"
         }),
-        ("1.0.0", new[]
+        ("1.0.0", "2026-11-30", new[]
         {
             "首个版本：下课倒计时组件、高级计时关闭应用、高级计时息屏。"
         })
@@ -360,12 +364,26 @@ public class PenguinMasterSettingsPage : SettingsPageBase
         if (_changelogPanel is null) return;
         _changelogPanel.Children.Clear();
         // 从新到旧列出所有版本；每个版本一个标题 + 若干条目
-        foreach (var (version, items) in Changelog)
+        foreach (var (version, date, items) in Changelog)
         {
-            _changelogPanel.Children.Add(new TextBlock
+            _changelogPanel.Children.Add(new StackPanel
             {
-                Text = "v" + version, FontSize = 17, FontWeight = FontWeight.SemiBold,
-                Margin = new Thickness(0, 10, 0, 2)
+                Orientation = Orientation.Horizontal,
+                Spacing = 10,
+                Margin = new Thickness(0, 10, 0, 2),
+                Children =
+                {
+                    new TextBlock
+                    {
+                        Text = "v" + version, FontSize = 17, FontWeight = FontWeight.SemiBold,
+                        VerticalAlignment = VerticalAlignment.Center
+                    },
+                    new TextBlock
+                    {
+                        Text = date, FontSize = 12, Opacity = 0.75,
+                        VerticalAlignment = VerticalAlignment.Center
+                    }
+                }
             });
             foreach (var item in items)
                 _changelogPanel.Children.Add(Para("• " + item));
