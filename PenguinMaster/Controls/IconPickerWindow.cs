@@ -202,7 +202,7 @@ public sealed class IconPickerButton : Button
         else
         {
             _glyph.Text = glyph;
-            _glyph.FontFamily = ClassIslandIconCatalog.FluentFont;
+            _glyph.FontFamily = ClassIslandIconCatalog.FontFor(glyph);
             _label.Text = ClassIslandIconCatalog.NameOf(glyph);
         }
         ToolTip.SetTip(this, _label.Text);

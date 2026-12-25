@@ -27,6 +27,27 @@ public static class ClassIslandIconCatalog
 {
     public static FontFamily FluentFont => AppBase.FluentIconsFontFamily;
     public static FontFamily LucideFont => AppBase.LucideIconsFontFamily;
+    private static readonly FontFamily LegacySegoeFont = new("Segoe Fluent Icons");
+
+    /// <summary>
+    /// v1.2.0 ~ v1.2.5 写入的旧版 Segoe Fluent Icons 码位。
+    /// 这些码位与 ClassIsland FluentSystemIcons 码位一致时才能正确显示，
+    /// 因此对历史配置保留原字体渲染，避免更新后图标错位或变空白。
+    /// </summary>
+    private static readonly Dictionary<string, string> LegacySegoeGlyphs = new()
+    {
+        ["\uE7BA"] = "警示", ["\uE823"] = "闹钟", ["\uE91C"] = "铃铛",
+        ["\uE696"] = "信息", ["\uE73D"] = "成功", ["\uE711"] = "失败",
+        ["\uE8A1"] = "书本", ["\uE734"] = "星光", ["\uE820"] = "雨伞",
+        ["\uE44D"] = "苹果", ["\uE421"] = "篮球", ["\uE80F"] = "主页",
+        ["\uE713"] = "设置", ["\uEB52"] = "心形", ["\uE8D6"] = "音乐",
+        ["\uE818"] = "太阳", ["\uE708"] = "月亮", ["\uE913"] = "天气"
+    };
+
+    public static bool IsLegacyGlyph(string glyph) => LegacySegoeGlyphs.ContainsKey(glyph);
+
+    /// <summary>按字形来源返回对应字体：历史配置用原 Segoe 字体，新配置用 ClassIsland 官方字体。</summary>
+    public static FontFamily FontFor(string glyph) => IsLegacyGlyph(glyph) ? LegacySegoeFont : FluentFont;
 
     private static readonly Lazy<IReadOnlyList<IconEntry>> LazyEntries = new(BuildAll);
     public static IReadOnlyList<IconEntry> Entries => LazyEntries.Value;
@@ -38,6 +59,7 @@ public static class ClassIslandIconCatalog
         if (glyph == "default") return "企鹅大师";
         if (glyph == "__local__") return "本地图片";
         if (string.IsNullOrEmpty(glyph)) return "企鹅大师";
+        if (LegacySegoeGlyphs.TryGetValue(glyph, out var legacyName)) return $"{legacyName}（旧版图标）";
         var found = Entries.FirstOrDefault(e => string.Equals(e.Glyph, glyph, StringComparison.Ordinal));
         return found is null ? "官方图标" : $"{found.Name}（{found.Source}）";
     }

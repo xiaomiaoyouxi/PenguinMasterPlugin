@@ -25,6 +25,11 @@ public class PenguinMasterSettingsPage : SettingsPageBase
     // 更新公告数据（版本从新到旧）
     private static readonly (string Version, string[] Items)[] Changelog =
     {
+        ("1.2.7", new[]
+        {
+            "兼容旧版已保存的官方图标：保留原字体渲染，更新后已有提醒的图标不会错位或消失。",
+            "全部旧设置字段保持不变，自动化中已配置的高级提醒与计时任务无需重新设置。"
+        }),
         ("1.2.6", new[]
         {
             "图标动画区块仅在「弹入弹出」「滑入滑出」时显示，设置页默认值同步该逻辑。",

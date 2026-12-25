@@ -153,11 +153,11 @@ public sealed class ReminderWindow : Window
         }
         else
         {
-            // ClassIsland 官方图标字体（AppBase.FluentIconsFontFamily）
+            // 历史配置用原 Segoe 字体，新配置用 ClassIsland 官方图标字体
             ((Grid)_icon).Children.Add(new TextBlock
             {
                 Text = glyph,
-                FontFamily = ClassIslandIconCatalog.FluentFont,
+                FontFamily = ClassIslandIconCatalog.FontFor(glyph),
                 FontSize = IconSize,
                 Foreground = new SolidColorBrush(_settings.TextColor),
                 HorizontalAlignment = HorizontalAlignment.Center,
