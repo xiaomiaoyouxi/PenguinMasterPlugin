@@ -9,6 +9,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using PenguinMaster.Services;
 using PenguinMaster.Settings;
 
 namespace PenguinMaster.Views;
@@ -152,11 +153,11 @@ public sealed class ReminderWindow : Window
         }
         else
         {
-            // 官方 Segoe Fluent Icons 字形
+            // ClassIsland 官方图标字体（AppBase.FluentIconsFontFamily）
             ((Grid)_icon).Children.Add(new TextBlock
             {
                 Text = glyph,
-                FontFamily = new FontFamily("Segoe Fluent Icons"),
+                FontFamily = ClassIslandIconCatalog.FluentFont,
                 FontSize = IconSize,
                 Foreground = new SolidColorBrush(_settings.TextColor),
                 HorizontalAlignment = HorizontalAlignment.Center,

@@ -1,35 +1,123 @@
-<hta:application
-    applicationname="ä¼é¹…å¤§å¸ˆæ™ºèƒ½ç®¡ç†ç³»ç»Ÿ"
-    border="thin"
-    caption="yes"
-    sysmenu="no"
-    scroll="no"
-    showintaskbar="no"
-    singleinstance="no">
+<hta:application 
+    applicationname="Æó¶ì´óÊ¦ÖÇÄÜ¹ÜÀíÏµÍ³" 
+    border="thin" 
+    caption="yes" 
+    sysmenu="no" 
+    scroll="no" 
+    singleinstance="yes">
 <html>
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=gb2312">
+<style>
+/* UI ÑùÊ½±£³ÖÔ­Ñù */
+body{font-family:"Î¢ÈíÑÅºÚ";font-size:15px;padding:0 !important;margin:0 !important;background:#eee;overflow:hidden;}
+#tip{position:absolute;top:0px;left:0px;line-height:1.4;padding-left:10px;}
+#title{position:absolute;top:50px;left:16px;}
+#btnCancel{position:absolute;top:16px;right:16px;width:120px;height:28px;font-size:13px;}
+</style>
+
 <script language="vbscript">
-' æ‰“å¼€å³æ‰§è¡Œï¼šæ¸…é™¤ä»»åŠ¡æ åº”ç”¨ï¼Œæ— ç­‰å¾…ã€æ— çª—å£ã€æ—  U ç›˜æ£€æµ‹ã€‚
-' æ ¸å¿ƒå‘½ä»¤å®Œå…¨ç…§æ¬æ¡Œé¢åŸç‰ˆï¼ˆå¯¹å¸Œæ²ƒæœ‰æ•ˆï¼‰ã€‚
-Sub Window_OnLoad
+Dim t, timerCountID, usbFlag, lastUsbState, isExit
+t = 10 ' µ¹¼ÆÊ±Ê±¼ä
+usbFlag = False
+lastUsbState = False
+isExit = False
+
+' ºËĞÄĞŞ¸´£ºÊ¹ÓÃ PowerShell Ç¿ÖÆÖÃ¶¥´°¿Ú£¬Ìæ´ú´íÎóµÄ window.hwnd
+Sub SetTopMost
     On Error Resume Next
-    ' ç¼©åˆ°æœ€å°å¹¶ç§»åˆ°è§’è½ï¼Œé¿å…é—ªç°å¹²æ‰°ï¼ˆä¿ç•™å¯è§ä»¥ç¡®ä¿ onload å¯é è§¦å‘ï¼‰
-    window.resizeTo 1, 1
-    window.moveTo 0, 0
-    Dim sh
+    Dim shell, psCmd
+    Set shell = CreateObject("WScript.Shell")
+    ' Í¨¹ı PowerShell ²éÕÒµ±Ç° HTA ½ø³Ì²¢Ç¿ÖÆÖÃ¶¥ (TopMost = True)
+    psCmd = "powershell -WindowStyle Hidden -Command ""Add-Type -MemberDefinition '[DllImport(""user32.dll"")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);' -Name Win32 -Namespace System; $proc = Get-Process -Id $PID; [System.Win32]::SetWindowPos($proc.MainWindowHandle, -1, 0, 0, 0, 0, 3);"""
+    shell.Run psCmd, 0, False
+    Set shell = Nothing
+End Sub
+
+Sub window_onload
+    document.title = "Æó¶ì´óÊ¦ÖÇÄÜ¹ÜÀíÏµÍ³-Ê£Óà" & t & "Ãë"
+    window.resizeTo 400, 100
+    window.moveTo (screen.width \ 2) - 200, (screen.height \ 2) - 50
+    
+    ' ³õÊ¼»¯Ê±Ç¿ÖÆÖÃ¶¥
+    window.focus
+    SetTopMost
+    
+    timerCountID = window.setInterval("CountDown", 1000)
+End Sub
+
+Sub CountDown
+    If isExit = True Then Exit Sub
+    t = t - 1
+    
+    document.title = "Æó¶ì´óÊ¦ÖÇÄÜ¹ÜÀíÏµÍ³-Ê£Óà" & t & "Ãë"
+    title.innerText = "Ê£Óà£º" & t & " Ãë"
+    
+    ' Ã¿´Îµ¹¼ÆÊ±Ë¢ĞÂ½¹µã£¬·ÀÖ¹±»¸²¸Ç
+    window.focus
+
+    ' UÅÌ¼ì²âÂß¼­
+    If t = 2 And usbFlag = False Then
+        usbFlag = True
+        window.setTimeout "UsbCheckLoop", 500
+    End If
+
+    If t <= 0 Then
+        window.clearInterval timerCountID
+        KillApps
+    End If
+End Sub
+
+Sub UsbCheckLoop
+    If isExit = True Then Exit Sub
+    Dim hasUsb, oFS, oDrv
+    hasUsb = 0
+    Set oFS = CreateObject("Scripting.FileSystemObject")
+    For Each oDrv In oFS.Drives
+        If oDrv.DriveType = 1 Then ' 1 ´ú±í¿ÉÒÆ¶¯´ÅÅÌ
+            hasUsb = 1
+            Exit For
+        End If
+    Next
+    Set oFS = Nothing
+
+    If hasUsb = 1 Then
+        If lastUsbState = False Then
+            tip.innerText = "[¾¯¸æ] ¼ì²âµ½UÅÌ£¬Çë°Î³öUÅÌ£¡"
+            lastUsbState = True
+        End If
+    Else
+        If lastUsbState = True Then
+            isExit = True
+            self.close
+            Exit Sub
+        End If
+    End If
+    window.setTimeout "UsbCheckLoop", 500
+End Sub
+
+Sub KillApps
+    If isExit = True Then Exit Sub
+    
+    Dim sh, psCmd
     Set sh = CreateObject("WScript.Shell")
+    
+    ' ½áÊøÖ¸¶¨½ø³Ì£¨ÅÅ³ı×ÊÔ´¹ÜÀíÆ÷µÈ£©
+    psCmd = "powershell -WindowStyle Hidden -Command ""$trayList = @('DingTalk','WeChat','WXWork','EasiNote'); Get-Process | Where-Object { ($_.MainWindowTitle -ne '') -or ($_.Name -in $trayList) } | Where-Object { $_.Name -notin @('explorer','mshta','classland') -and $_.Name -notlike '*seewo*' } | Stop-Process -Force -ErrorAction SilentlyContinue"""
+    
+    sh.Run psCmd, 0, False
+End Sub
 
-    ' æ¡Œé¢åŸç‰ˆå…³é—­å‘½ä»¤ï¼ˆåŸæ ·ä¿ç•™ï¼‰
-    sh.Run "powershell -WindowStyle Hidden -Command ""$trayList = @('DingTalk','WeChat','WXWork','EasiNote'); Get-Process | Where-Object { ($_.MainWindowTitle -ne '') -or ($_.Name -in $trayList) } | Where-Object { $_.Name -notin @('explorer','mshta','classland') -and $_.Name -notlike '*seewo*' } | Stop-Process -Force -ErrorAction SilentlyContinue""", 0, False
-
-    ' å…³é—­æ–‡ä»¶èµ„æºç®¡ç†å™¨
-    sh.Run "taskkill /IM explorer.exe", 0, False
-
-    Set sh = Nothing
+Public Sub DoCancel
+    isExit = True
+    window.clearInterval timerCountID
     self.close
 End Sub
 </script>
 </head>
-<body></body>
+<body>
+<div id="tip">ÕıÔÚ¹Ø±ÕÓ¦ÓÃ...<br>²»ĞèÒªÇëµã"È¡Ïû"</div>
+<div id="title"></div>
+<input type="button" id="btnCancel" value="È¡Ïû" onclick="DoCancel">
+</body>
 </html>

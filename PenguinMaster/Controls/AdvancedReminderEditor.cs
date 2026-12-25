@@ -2,7 +2,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Platform.Storage;
 using PenguinMaster.Services;
 using PenguinMaster.Settings;
 
@@ -14,6 +13,11 @@ namespace PenguinMaster.Controls;
 /// </summary>
 public sealed class AdvancedReminderEditor : UserControl
 {
+    private static readonly string[] ShrinkModes =
+    {
+        "无", "弹入时缩小成图标", "弹入和弹出时都缩小成小图标"
+    };
+
     private readonly AdvancedReminderSettings _settings;
 
     private TextBox _textBox = null!;
@@ -29,10 +33,8 @@ public sealed class AdvancedReminderEditor : UserControl
     private Slider _fontSize = null!;
     private ComboBox _position = null!;
 
-    private CheckBox _shrinkIn = null!;
-    private CheckBox _shrinkOut = null!;
-    private ComboBox _iconCombo = null!;
-    private TextBox _localIconPath = null!;
+    private ComboBox _shrinkMode = null!;
+    private IconPickerButton _iconButton = null!;
     private ComboBox _contentEffect = null!;
     private StackPanel _circlePanel = null!;
 
@@ -73,41 +75,50 @@ public sealed class AdvancedReminderEditor : UserControl
 
         _font = new ComboBox { Width = 240, ItemsSource = AdvancedReminderSettingsControl.Fonts.Select(f => f.Label).ToArray() };
         panel.Children.Add(Row("字体", _font));
+
         _fontSize = new Slider { Minimum = 12, Maximum = 72, Width = 260 };
         panel.Children.Add(Row("字体大小", _fontSize));
 
         _position = new ComboBox { Width = 240, ItemsSource = new[] { "屏幕上方", "屏幕下方", "屏幕左侧", "屏幕右侧" } };
         panel.Children.Add(Row("提醒位置", _position));
 
-        // 圆圈动画区块：仅渐显渐出/打字机时显示
+        // 图标动画区块：仅选择「弹入弹出」或「滑入滑出」时显示
         _circlePanel = new StackPanel { Spacing = 8 };
         _circlePanel.Children.Add(new TextBlock
         {
-            Text = "圆圈动画", FontSize = 15, FontWeight = FontWeight.SemiBold,
+            Text = "图标动画", FontSize = 15, FontWeight = FontWeight.SemiBold,
             Margin = new Thickness(0, 10, 0, 2)
         });
         _circlePanel.Children.Add(new TextBlock
         {
             Text = "仅弹入弹出、滑入滑出有效", FontSize = 12, Foreground = Brushes.Gray
         });
-        _shrinkIn = new CheckBox { Content = "弹入时缩小成圆圈" };
-        _circlePanel.Children.Add(_shrinkIn);
-        _shrinkOut = new CheckBox { Content = "弹出时也缩小成圆圈" };
-        _circlePanel.Children.Add(_shrinkOut);
-        _iconCombo = new ComboBox { Width = 240, ItemsSource = AdvancedReminderSettingsControl.Icons.Select(i => i.Label).ToArray(), SelectedIndex = 0 };
-        _circlePanel.Children.Add(Row("圆圈图标", _iconCombo));
-        _localIconPath = new TextBox { Width = 340, IsReadOnly = true, Watermark = "未选择本地图片" };
-        _circlePanel.Children.Add(Row("本地图标", _localIconPath));
+
+        _shrinkMode = new ComboBox { Width = 260, ItemsSource = ShrinkModes, SelectedIndex = 0 };
+        _circlePanel.Children.Add(Row("何时缩小成图标", _shrinkMode));
+
+        _iconButton = new IconPickerButton();
+        _iconButton.ChoiceChanged += OnIconChosen;
+        _circlePanel.Children.Add(Row("图标", _iconButton));
+
         _contentEffect = new ComboBox { Width = 200, ItemsSource = new[] { "打字机", "渐显渐出" } };
-        _circlePanel.Children.Add(Row("圆圈展开后内容效果", _contentEffect));
+        _circlePanel.Children.Add(Row("展开后内容效果", _contentEffect));
         panel.Children.Add(_circlePanel);
 
         Content = new ScrollViewer { Content = panel };
 
         _textBox.TextChanged += (_, _) => _settings.Text = _textBox.Text ?? string.Empty;
         _duration.ValueChanged += (_, _) => _settings.DurationSeconds = ClampD(_duration.Value, .5, 99, 3);
-        _showAnim.ValueChanged += (_, _) => { if (!_syncingUnit) _settings.ShowAnimationMs = ToMs(ClampD(_showAnim.Value, .02, 10000, 400), Math.Clamp(_showUnit.SelectedIndex, 0, 1)); };
-        _hideAnim.ValueChanged += (_, _) => { if (!_syncingUnit) _settings.HideAnimationMs = ToMs(ClampD(_hideAnim.Value, .02, 10000, 400), Math.Clamp(_hideUnit.SelectedIndex, 0, 1)); };
+        _showAnim.ValueChanged += (_, _) =>
+        {
+            if (!_syncingUnit)
+                _settings.ShowAnimationMs = ToMs(ClampD(_showAnim.Value, .02, 10000, 400), Math.Clamp(_showUnit.SelectedIndex, 0, 1));
+        };
+        _hideAnim.ValueChanged += (_, _) =>
+        {
+            if (!_syncingUnit)
+                _settings.HideAnimationMs = ToMs(ClampD(_hideAnim.Value, .02, 10000, 400), Math.Clamp(_hideUnit.SelectedIndex, 0, 1));
+        };
         _showUnit.SelectionChanged += (_, _) =>
         {
             var u = Math.Clamp(_showUnit.SelectedIndex, 0, 1);
@@ -127,13 +138,27 @@ public sealed class AdvancedReminderEditor : UserControl
         };
         _bg.ColorChanged += (_, e) => _settings.BackgroundColor = e.NewColor;
         _fg.ColorChanged += (_, e) => _settings.TextColor = e.NewColor;
-        _font.SelectionChanged += (_, _) => _settings.FontFamily = AdvancedReminderSettingsControl.Fonts[Math.Clamp(_font.SelectedIndex, 0, AdvancedReminderSettingsControl.Fonts.Length - 1)].Family;
+        _font.SelectionChanged += (_, _) => _settings.FontFamily =
+            AdvancedReminderSettingsControl.Fonts[Math.Clamp(_font.SelectedIndex, 0, AdvancedReminderSettingsControl.Fonts.Length - 1)].Family;
         _fontSize.ValueChanged += (_, e) => _settings.FontSize = (int)Math.Round(e.NewValue);
         _position.SelectionChanged += (_, _) => _settings.Position = _position.SelectedIndex;
-        _shrinkIn.IsCheckedChanged += (_, _) => _settings.ShrinkToCircle = _shrinkIn.IsChecked == true;
-        _shrinkOut.IsCheckedChanged += (_, _) => _settings.ShrinkOnExit = _shrinkOut.IsChecked == true;
-        _iconCombo.SelectionChanged += (_, _) => OnIconSelected();
+        _shrinkMode.SelectionChanged += (_, _) =>
+        {
+            var mode = Math.Clamp(_shrinkMode.SelectedIndex, 0, 2);
+            _settings.ShrinkToCircle = mode >= 1;
+            _settings.ShrinkOnExit = mode >= 2;
+        };
         _contentEffect.SelectionChanged += (_, _) => _settings.ContentEffect = _contentEffect.SelectedIndex;
+    }
+
+    /// <summary>0-无 1-弹入时缩小 2-弹入和弹出时都缩小</summary>
+    private static int ShrinkModeOf(bool shrinkIn, bool shrinkOut) =>
+        shrinkOut ? 2 : shrinkIn ? 1 : 0;
+
+    private void OnIconChosen(IconChoice choice)
+    {
+        _settings.IconGlyph = choice.Glyph;
+        _settings.IconFilePath = choice.FilePath;
     }
 
     private void OnUnitChanged(int unit)
@@ -155,52 +180,9 @@ public sealed class AdvancedReminderEditor : UserControl
         _syncingUnit = false;
     }
 
-    private void OnIconSelected()
-    {
-        var i = Math.Clamp(_iconCombo.SelectedIndex, 0, AdvancedReminderSettingsControl.Icons.Length - 1);
-        var glyph = AdvancedReminderSettingsControl.Icons[i].Glyph;
-        if (glyph == "__local__")
-        {
-            _ = PickLocalIconAsync();
-            return;
-        }
-        _settings.IconGlyph = glyph;
-        _settings.IconFilePath = string.Empty;
-        _localIconPath.Text = string.Empty;
-    }
-
-    private async Task PickLocalIconAsync()
-    {
-        try
-        {
-            var top = TopLevel.GetTopLevel(this);
-            if (top?.StorageProvider is null) return;
-            var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-            {
-                Title = "选择本地图标",
-                AllowMultiple = false,
-                FileTypeFilter = new[]
-                {
-                    new FilePickerFileType("图片") { Patterns = new[] { "*.png", "*.jpg", "*.jpeg", "*.bmp", "*.gif" } }
-                }
-            });
-            if (files.Count == 0)
-            {
-                var idx = Array.FindIndex(AdvancedReminderSettingsControl.Icons, x => x.Glyph == "default");
-                _iconCombo.SelectedIndex = idx >= 0 ? idx : 0;
-                return;
-            }
-            var path = files[0].TryGetLocalPath() ?? string.Empty;
-            _settings.IconFilePath = path;
-            _settings.IconGlyph = string.Empty;
-            _localIconPath.Text = path;
-        }
-        catch { /* 忽略 */ }
-    }
-
     private void UpdateCircleVisibility()
     {
-        // 仅弹入弹出(1)、滑入滑出(2)显示圆圈选项
+        // 仅「弹入弹出」(1)、「滑入滑出」(2) 时显示下方图标动画区块
         _circlePanel.IsVisible = _effect.SelectedIndex == 1 || _effect.SelectedIndex == 2;
     }
 
@@ -245,6 +227,7 @@ public sealed class AdvancedReminderEditor : UserControl
         _showAnim.Value = (decimal)FromMs(s.ShowAnimationMs, unit);
         _hideAnim.Value = (decimal)FromMs(s.HideAnimationMs, unit);
         _syncingUnit = false;
+
         _effect.SelectedIndex = Math.Clamp(s.Effect, 0, 3);
         _bg.Color = s.BackgroundColor;
         _fg.Color = s.TextColor;
@@ -252,21 +235,8 @@ public sealed class AdvancedReminderEditor : UserControl
         _font.SelectedIndex = fi >= 0 ? fi : 0;
         _fontSize.Value = Math.Clamp(s.FontSize, 12, 72);
         _position.SelectedIndex = Math.Clamp(s.Position, 0, 3);
-        _shrinkIn.IsChecked = s.ShrinkToCircle;
-        _shrinkOut.IsChecked = s.ShrinkOnExit;
-
-        if (!string.IsNullOrWhiteSpace(s.IconFilePath))
-        {
-            var li = Array.FindIndex(AdvancedReminderSettingsControl.Icons, x => x.Glyph == "__local__");
-            _iconCombo.SelectedIndex = li >= 0 ? li : 0;
-            _localIconPath.Text = s.IconFilePath;
-        }
-        else
-        {
-            var iconIdx = Array.FindIndex(AdvancedReminderSettingsControl.Icons, i => i.Glyph == (s.IconGlyph ?? string.Empty));
-            _iconCombo.SelectedIndex = iconIdx >= 0 ? iconIdx : 0;
-            _localIconPath.Text = string.Empty;
-        }
+        _shrinkMode.SelectedIndex = ShrinkModeOf(s.ShrinkToCircle, s.ShrinkOnExit);
+        _iconButton.SetChoice(new IconChoice(s.IconGlyph, s.IconFilePath));
         _contentEffect.SelectedIndex = Math.Clamp(s.ContentEffect, 0, 1);
         UpdateCircleVisibility();
     }

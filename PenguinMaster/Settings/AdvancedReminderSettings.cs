@@ -46,7 +46,7 @@ public class AdvancedReminderSettings
     /// <summary>弹出（消失）时缩小成圆圈。</summary>
     public bool ShrinkOnExit { get; set; } = false;
 
-    /// <summary>圆圈内官方图标字形（Segoe Fluent Icons）。"default"=企鹅抠图，其它=官方字形，空=默认。</summary>
+    /// <summary>图标动画内官方图标字形（ClassIsland 官方图标字体）。"default"=企鹅抠图，其它=官方字形，空=默认。</summary>
     public string IconGlyph { get; set; } = "default";
 
     /// <summary>圆圈内本地图标文件路径。非空时优先于官方字形。</summary>

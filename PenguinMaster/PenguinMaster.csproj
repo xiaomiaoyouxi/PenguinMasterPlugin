@@ -12,6 +12,12 @@
         <PackageReference Include="ClassIsland.PluginSdk" Version="2.0.0-dev-v2" />
     </ItemGroup>
 
+    <!-- 原版 HTA 按字节内嵌，避免任何编码转换 -->
+    <ItemGroup>
+        <EmbeddedResource Include="Assets\close.hta" LogicalName="PenguinMaster.Assets.close.hta" />
+        <EmbeddedResource Include="Assets\screenoff.hta" LogicalName="PenguinMaster.Assets.screenoff.hta" />
+    </ItemGroup>
+
     <ItemGroup>
         <None Update="manifest.yml">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

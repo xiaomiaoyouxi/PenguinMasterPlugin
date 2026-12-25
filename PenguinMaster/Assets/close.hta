@@ -1,0 +1,123 @@
+<hta:application 
+    applicationname="企鹅大师智能管理系统" 
+    border="thin" 
+    caption="yes" 
+    sysmenu="no" 
+    scroll="no" 
+    singleinstance="yes">
+<html>
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=gb2312">
+<style>
+/* UI 样式保持原样 */
+body{font-family:"微软雅黑";font-size:15px;padding:0 !important;margin:0 !important;background:#eee;overflow:hidden;}
+#tip{position:absolute;top:0px;left:0px;line-height:1.4;padding-left:10px;}
+#title{position:absolute;top:50px;left:16px;}
+#btnCancel{position:absolute;top:16px;right:16px;width:120px;height:28px;font-size:13px;}
+</style>
+
+<script language="vbscript">
+Dim t, timerCountID, usbFlag, lastUsbState, isExit
+t = 10 ' 倒计时时间
+usbFlag = False
+lastUsbState = False
+isExit = False
+
+' 核心修复：使用 PowerShell 强制置顶窗口，替代错误的 window.hwnd
+Sub SetTopMost
+    On Error Resume Next
+    Dim shell, psCmd
+    Set shell = CreateObject("WScript.Shell")
+    ' 通过 PowerShell 查找当前 HTA 进程并强制置顶 (TopMost = True)
+    psCmd = "powershell -WindowStyle Hidden -Command ""Add-Type -MemberDefinition '[DllImport(""user32.dll"")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);' -Name Win32 -Namespace System; $proc = Get-Process -Id $PID; [System.Win32]::SetWindowPos($proc.MainWindowHandle, -1, 0, 0, 0, 0, 3);"""
+    shell.Run psCmd, 0, False
+    Set shell = Nothing
+End Sub
+
+Sub window_onload
+    document.title = "企鹅大师智能管理系统-剩余" & t & "秒"
+    window.resizeTo 400, 100
+    window.moveTo (screen.width \ 2) - 200, (screen.height \ 2) - 50
+    
+    ' 初始化时强制置顶
+    window.focus
+    SetTopMost
+    
+    timerCountID = window.setInterval("CountDown", 1000)
+End Sub
+
+Sub CountDown
+    If isExit = True Then Exit Sub
+    t = t - 1
+    
+    document.title = "企鹅大师智能管理系统-剩余" & t & "秒"
+    title.innerText = "剩余：" & t & " 秒"
+    
+    ' 每次倒计时刷新焦点，防止被覆盖
+    window.focus
+
+    ' U盘检测逻辑
+    If t = 2 And usbFlag = False Then
+        usbFlag = True
+        window.setTimeout "UsbCheckLoop", 500
+    End If
+
+    If t <= 0 Then
+        window.clearInterval timerCountID
+        KillApps
+    End If
+End Sub
+
+Sub UsbCheckLoop
+    If isExit = True Then Exit Sub
+    Dim hasUsb, oFS, oDrv
+    hasUsb = 0
+    Set oFS = CreateObject("Scripting.FileSystemObject")
+    For Each oDrv In oFS.Drives
+        If oDrv.DriveType = 1 Then ' 1 代表可移动磁盘
+            hasUsb = 1
+            Exit For
+        End If
+    Next
+    Set oFS = Nothing
+
+    If hasUsb = 1 Then
+        If lastUsbState = False Then
+            tip.innerText = "[警告] 检测到U盘，请拔出U盘！"
+            lastUsbState = True
+        End If
+    Else
+        If lastUsbState = True Then
+            isExit = True
+            self.close
+            Exit Sub
+        End If
+    End If
+    window.setTimeout "UsbCheckLoop", 500
+End Sub
+
+Sub KillApps
+    If isExit = True Then Exit Sub
+    
+    Dim sh, psCmd
+    Set sh = CreateObject("WScript.Shell")
+    
+    ' 结束指定进程（排除资源管理器等）
+    psCmd = "powershell -WindowStyle Hidden -Command ""$trayList = @('DingTalk','WeChat','WXWork','EasiNote'); Get-Process | Where-Object { ($_.MainWindowTitle -ne '') -or ($_.Name -in $trayList) } | Where-Object { $_.Name -notin @('explorer','mshta','classland') -and $_.Name -notlike '*seewo*' } | Stop-Process -Force -ErrorAction SilentlyContinue"""
+    
+    sh.Run psCmd, 0, False
+End Sub
+
+Public Sub DoCancel
+    isExit = True
+    window.clearInterval timerCountID
+    self.close
+End Sub
+</script>
+</head>
+<body>
+<div id="tip">正在关闭应用...<br>不需要请点"取消"</div>
+<div id="title"></div>
+<input type="button" id="btnCancel" value="取消" onclick="DoCancel">
+</body>
+</html>

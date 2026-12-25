@@ -22,17 +22,7 @@ public class AdvancedReminderSettingsControl : ActionSettingsControlBase<Advance
         ("Segoe UI", "Segoe UI"), ("系统默认", "")
     };
 
-    // ClassIsland 内置 Segoe Fluent Icons 官方图标 + 本地图片选项
-    public static readonly (string Label, string Glyph)[] Icons =
-    {
-        ("企鹅大师", "default"), ("本地图片…", "__local__"),
-        ("警示", "\uE7BA"), ("闹钟", "\uE823"), ("铃铛", "\uE91C"),
-        ("信息", "\uE696"), ("成功", "\uE73D"), ("失败", "\uE711"),
-        ("书本", "\uE8A1"), ("星光", "\uE734"), ("雨伞", "\uE820"),
-        ("苹果", "\uE44D"), ("篮球", "\uE421"), ("主页", "\uE80F"),
-        ("设置", "\uE713"), ("心形", "\uEB52"), ("音乐", "\uE8D6"),
-        ("太阳", "\uE818"), ("月亮", "\uE708"), ("天气", "\uE913")
-    };
+    // 官方图标统一由 ClassIslandIconCatalog 从 ClassIsland.Core 图标接口读取
 
     private readonly TextBlock _summary;
 

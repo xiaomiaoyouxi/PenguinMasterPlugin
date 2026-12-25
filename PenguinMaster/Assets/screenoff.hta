@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<hta:application id="app" applicationname="企鹅大师智能管理系统" border="thin" caption="yes" sysmenu="no" scroll="no" singleinstance="yes">
+<html>
+<head>
+<meta http-equiv="content-type" content="text/html;charset=gb2312" />
+<title>企鹅大师智能管理系统</title>
+<style>
+body{font-family:"微软雅黑";font-size:15px;padding:0 !important;margin:0 !important;background:#eee;overflow:hidden;}
+#txtTip{position:absolute;top:0px;left:0px;line-height:1.4;padding-left:10px;}
+#txtCountdown{position:absolute;top:50px;left:16px;}
+#btnCancel{position:absolute;top:16px;right:16px;width:120px;height:28px;font-size:13px;}
+</style>
+<script language="vbscript">
+Dim t, timerID, originalAC, originalDC
+t = 10
+originalAC = ""
+originalDC = ""
+
+Sub Window_OnLoad()
+    window.resizeTo 400,100
+    window.moveTo (screen.availWidth\2)-200,(screen.availHeight\2)-50
+    
+    document.title = "企鹅大师智能管理系统 - 剩余：" & t & " 秒"
+    document.getElementById("txtTip").innerText = "正在执行息屏..."
+    document.getElementById("txtCountdown").innerText = "剩余：" & t & " 秒"
+    
+    timerID = window.setInterval("CountDown",1000)
+    
+    ' 强制置顶
+    Set sh = CreateObject("WScript.Shell")
+    sh.Run "powershell -Command ""Add-Type '[DllImport(""user32.dll"")]public static extern bool SetWindowPos(IntPtr h,IntPtr hAfter,int x,int y,int cx,int cy,uint f);';[Win32.User32]::SetWindowPos((Get-Process -Id $pid).MainWindowHandle,-1,0,0,0,0,0x0001)""",0
+End Sub
+
+Sub CountDown()
+    t = t - 1
+    document.title = "企鹅大师智能管理系统 - 剩余：" & t & " 秒"
+    document.getElementById("txtCountdown").innerText = "剩余：" & t & " 秒"
+    window.focus
+    
+    If t <= 0 Then
+        Call RunTask
+    End If
+End Sub
+
+Sub RunTask()
+    window.clearInterval timerID
+    
+    Dim sh, fso, tempFile, ts, output, re, matches
+    Set sh = CreateObject("WScript.Shell")
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    
+    ' 【第一步：读取原来的息屏时间】
+    tempFile = sh.ExpandEnvironmentStrings("%TEMP%") & "\temp_power.txt"
+    sh.Run "%comspec% /c powercfg /query SCHEME_CURRENT SUB_VIDEO VIDEOIDLE > """ & tempFile & """", 0, True
+    
+    output = ""
+    If fso.FileExists(tempFile) Then
+        Set ts = fso.OpenTextFile(tempFile, 1, False, -2)
+        If Not ts.AtEndOfStream Then output = ts.ReadAll
+        ts.Close
+        fso.DeleteFile tempFile, True
+    End If
+    
+    ' 用正则匹配时间格式 HH:MM:SS
+    Set re = New RegExp
+    re.Pattern = "[0-9]{2}:[0-9]{2}:[0-9]{2}"
+    re.Global = True
+    Set matches = re.Execute(output)
+    
+    If matches.Count >= 2 Then
+        originalAC = matches(0).Value
+        originalDC = matches(1).Value
+    ElseIf matches.Count = 1 Then
+        originalAC = matches(0).Value
+        originalDC = "00:30:00"
+    Else
+        ' 读取失败时的保底默认值
+        originalAC = "00:30:00"
+        originalDC = "00:30:00"
+    End If
+    
+    ' 【新增逻辑：如果发现原来设置的时间在 10 秒以下，自动改成 1800 秒并退出】
+    Dim acSec, dcSec
+    acSec = TimeToSec(originalAC)
+    dcSec = TimeToSec(originalDC)
+    
+    If acSec < 10 Or dcSec < 10 Then
+        sh.Run "powercfg /setacvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 1800", 0, True
+        sh.Run "powercfg /setdcvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 1800", 0, True
+        sh.Run "powercfg /setactive SCHEME_CURRENT", 0, True
+        self.close
+        Exit Sub
+    End If
+    
+    ' 【第二步：修改息屏时间为2秒，触发息屏】
+    sh.Run "powercfg /setacvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 2", 0, True
+    sh.Run "powercfg /setdcvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 2", 0, True
+    sh.Run "powercfg /setactive SCHEME_CURRENT", 0, True
+    
+    ' 【第三步：等待5秒后，【第四步：改回原来的时间】】
+    window.setTimeout "RestoreSettings", 5500
+End Sub
+
+Sub RestoreSettings()
+    Dim sh
+    Set sh = CreateObject("WScript.Shell")
+    
+    ' 【第四步：改回原来的息屏时间】
+    sh.Run "powercfg /setacvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE " & TimeToSec(originalAC), 0, True
+    sh.Run "powercfg /setdcvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE " & TimeToSec(originalDC), 0, True
+    sh.Run "powercfg /setactive SCHEME_CURRENT", 0, True
+    
+    self.close
+End Sub
+
+Function TimeToSec(timeStr)
+    Dim p
+    p = Split(timeStr, ":")
+    If UBound(p) = 2 Then
+        TimeToSec = CLng(p(0)) * 3600 + CLng(p(1)) * 60 + CLng(p(2))
+    Else
+        TimeToSec = 1800
+    End If
+End Function
+
+Sub DoCancel()
+    window.clearInterval timerID
+    self.close
+End Sub
+</script>
+</head>
+<body>
+<div id="txtTip">正在执行息屏...</div>
+<div id="txtCountdown"></div>
+<input type="button" id="btnCancel" value="取消" onclick="DoCancel">
+</body>
+</html>

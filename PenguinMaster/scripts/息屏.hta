@@ -1,34 +1,58 @@
-<hta:application
-    applicationname="ä¼é¹…å¤§å¸ˆæ™ºèƒ½ç®¡ç†ç³»ç»Ÿ"
-    border="thin"
-    caption="yes"
-    sysmenu="no"
-    scroll="no"
-    showintaskbar="no"
-    singleinstance="no">
+<!DOCTYPE html>
+<hta:application id="app" applicationname="Æó¶ì´óÊ¦ÖÇÄÜ¹ÜÀíÏµÍ³" border="thin" caption="yes" sysmenu="no" scroll="no" singleinstance="yes">
 <html>
 <head>
-<meta http-equiv="Content-Type" content="text/html; charset=gb2312">
+<meta http-equiv="content-type" content="text/html;charset=gb2312" />
+<title>Æó¶ì´óÊ¦ÖÇÄÜ¹ÜÀíÏµÍ³</title>
+<style>
+body{font-family:"Î¢ÈíÑÅºÚ";font-size:15px;padding:0 !important;margin:0 !important;background:#eee;overflow:hidden;}
+#txtTip{position:absolute;top:0px;left:0px;line-height:1.4;padding-left:10px;}
+#txtCountdown{position:absolute;top:50px;left:16px;}
+#btnCancel{position:absolute;top:16px;right:16px;width:120px;height:28px;font-size:13px;}
+</style>
 <script language="vbscript">
-' æ‰“å¼€å³æ‰§è¡Œï¼šçœŸæ­£æ¯å±ï¼Œæ— ç­‰å¾…ã€æ— çª—å£ã€‚
-' æ ¸å¿ƒ powercfg é€»è¾‘ä¸æ¢å¤æœºåˆ¶å®Œå…¨ç…§æ¬æ¡Œé¢åŸç‰ˆï¼ˆå¯¹å¸Œæ²ƒæœ‰æ•ˆï¼‰ã€‚
-Dim originalAC, originalDC
+Dim t, timerID, originalAC, originalDC
+t = 10
 originalAC = ""
 originalDC = ""
 
-Sub Window_OnLoad
-    On Error Resume Next
-    ' ç¼©åˆ°æœ€å°å¹¶ç§»åˆ°è§’è½ï¼Œé¿å…é—ªç°å¹²æ‰°ï¼ˆä¿ç•™å¯è§ä»¥ç¡®ä¿ onload å¯é è§¦å‘ï¼‰
-    window.resizeTo 1, 1
-    window.moveTo 0, 0
-    Dim sh, fso, tempFile, ts, output, re, matches, acSec, dcSec
+Sub Window_OnLoad()
+    window.resizeTo 400,100
+    window.moveTo (screen.availWidth\2)-200,(screen.availHeight\2)-50
+    
+    document.title = "Æó¶ì´óÊ¦ÖÇÄÜ¹ÜÀíÏµÍ³ - Ê£Óà£º" & t & " Ãë"
+    document.getElementById("txtTip").innerText = "ÕıÔÚÖ´ĞĞÏ¢ÆÁ..."
+    document.getElementById("txtCountdown").innerText = "Ê£Óà£º" & t & " Ãë"
+    
+    timerID = window.setInterval("CountDown",1000)
+    
+    ' Ç¿ÖÆÖÃ¶¥
+    Set sh = CreateObject("WScript.Shell")
+    sh.Run "powershell -Command ""Add-Type '[DllImport(""user32.dll"")]public static extern bool SetWindowPos(IntPtr h,IntPtr hAfter,int x,int y,int cx,int cy,uint f);';[Win32.User32]::SetWindowPos((Get-Process -Id $pid).MainWindowHandle,-1,0,0,0,0,0x0001)""",0
+End Sub
+
+Sub CountDown()
+    t = t - 1
+    document.title = "Æó¶ì´óÊ¦ÖÇÄÜ¹ÜÀíÏµÍ³ - Ê£Óà£º" & t & " Ãë"
+    document.getElementById("txtCountdown").innerText = "Ê£Óà£º" & t & " Ãë"
+    window.focus
+    
+    If t <= 0 Then
+        Call RunTask
+    End If
+End Sub
+
+Sub RunTask()
+    window.clearInterval timerID
+    
+    Dim sh, fso, tempFile, ts, output, re, matches
     Set sh = CreateObject("WScript.Shell")
     Set fso = CreateObject("Scripting.FileSystemObject")
-
-    ' è¯»å–å½“å‰æ¯å±æ—¶é—´
+    
+    ' ¡¾µÚÒ»²½£º¶ÁÈ¡Ô­À´µÄÏ¢ÆÁÊ±¼ä¡¿
     tempFile = sh.ExpandEnvironmentStrings("%TEMP%") & "\temp_power.txt"
     sh.Run "%comspec% /c powercfg /query SCHEME_CURRENT SUB_VIDEO VIDEOIDLE > """ & tempFile & """", 0, True
-
+    
     output = ""
     If fso.FileExists(tempFile) Then
         Set ts = fso.OpenTextFile(tempFile, 1, False, -2)
@@ -36,12 +60,13 @@ Sub Window_OnLoad
         ts.Close
         fso.DeleteFile tempFile, True
     End If
-
+    
+    ' ÓÃÕıÔòÆ¥ÅäÊ±¼ä¸ñÊ½ HH:MM:SS
     Set re = New RegExp
     re.Pattern = "[0-9]{2}:[0-9]{2}:[0-9]{2}"
     re.Global = True
     Set matches = re.Execute(output)
-
+    
     If matches.Count >= 2 Then
         originalAC = matches(0).Value
         originalDC = matches(1).Value
@@ -49,43 +74,42 @@ Sub Window_OnLoad
         originalAC = matches(0).Value
         originalDC = "00:30:00"
     Else
+        ' ¶ÁÈ¡Ê§°ÜÊ±µÄ±£µ×Ä¬ÈÏÖµ
         originalAC = "00:30:00"
         originalDC = "00:30:00"
     End If
-
+    
+    ' ¡¾ĞÂÔöÂß¼­£ºÈç¹û·¢ÏÖÔ­À´ÉèÖÃµÄÊ±¼äÔÚ 10 ÃëÒÔÏÂ£¬×Ô¶¯¸Ä³É 1800 Ãë²¢ÍË³ö¡¿
+    Dim acSec, dcSec
     acSec = TimeToSec(originalAC)
     dcSec = TimeToSec(originalDC)
-
+    
     If acSec < 10 Or dcSec < 10 Then
         sh.Run "powercfg /setacvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 1800", 0, True
         sh.Run "powercfg /setdcvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 1800", 0, True
         sh.Run "powercfg /setactive SCHEME_CURRENT", 0, True
-        Set sh = Nothing
-        Set fso = Nothing
         self.close
         Exit Sub
     End If
-
-    ' æ”¹ä¸º 2 ç§’è§¦å‘æ¯å±
+    
+    ' ¡¾µÚ¶ş²½£ºĞŞ¸ÄÏ¢ÆÁÊ±¼äÎª2Ãë£¬´¥·¢Ï¢ÆÁ¡¿
     sh.Run "powercfg /setacvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 2", 0, True
     sh.Run "powercfg /setdcvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 2", 0, True
     sh.Run "powercfg /setactive SCHEME_CURRENT", 0, True
-
-    Set sh = Nothing
-    Set fso = Nothing
-
-    ' HTA å†…ç­‰å¾… 5.5 ç§’åæ¢å¤ï¼ˆåŸç‰ˆæœºåˆ¶ï¼Œå¸Œæ²ƒç¯å¢ƒæœ‰æ•ˆï¼‰
+    
+    ' ¡¾µÚÈı²½£ºµÈ´ı5Ãëºó£¬¡¾µÚËÄ²½£º¸Ä»ØÔ­À´µÄÊ±¼ä¡¿¡¿
     window.setTimeout "RestoreSettings", 5500
 End Sub
 
 Sub RestoreSettings()
-    On Error Resume Next
     Dim sh
     Set sh = CreateObject("WScript.Shell")
+    
+    ' ¡¾µÚËÄ²½£º¸Ä»ØÔ­À´µÄÏ¢ÆÁÊ±¼ä¡¿
     sh.Run "powercfg /setacvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE " & TimeToSec(originalAC), 0, True
     sh.Run "powercfg /setdcvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE " & TimeToSec(originalDC), 0, True
     sh.Run "powercfg /setactive SCHEME_CURRENT", 0, True
-    Set sh = Nothing
+    
     self.close
 End Sub
 
@@ -98,7 +122,16 @@ Function TimeToSec(timeStr)
         TimeToSec = 1800
     End If
 End Function
+
+Sub DoCancel()
+    window.clearInterval timerID
+    self.close
+End Sub
 </script>
 </head>
-<body></body>
+<body>
+<div id="txtTip">ÕıÔÚÖ´ĞĞÏ¢ÆÁ...</div>
+<div id="txtCountdown"></div>
+<input type="button" id="btnCancel" value="È¡Ïû" onclick="DoCancel">
+</body>
 </html>

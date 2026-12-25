@@ -139,8 +139,10 @@ public sealed class TimedActionController
             // 脱离 ClassIsland UI 线程，确保到点必然执行（与 SystemTools 原版一致）。
             // 脚本写入临时 .ps1 再用 -File 执行，避免长命令行/转义及 EncodedCommand 限制。
             var command = BuildCountdownCommand(safeSeconds);
-            var scriptPath = Path.Combine(Path.GetTempPath(), $"penguinmaster_{_actionKey}_timer.ps1");
-            File.WriteAllText(scriptPath, command, Encoding.UTF8);
+            var scriptPath = Path.Combine(Path.GetTempPath(), $"penguinmaster_{_actionKey}_{Guid.NewGuid():N}_timer.ps1");
+            // UTF-8 with BOM：Windows PowerShell 5.1 读取无 BOM 脚本时按系统 GB2312 解码，
+            // 会导致兜底脚本中的中文 powercfg 标签乱码。
+            File.WriteAllText(scriptPath, command, new UTF8Encoding(true));
             var psi = new ProcessStartInfo
             {
                 FileName = "powershell.exe",

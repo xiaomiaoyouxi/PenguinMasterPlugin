@@ -25,6 +25,13 @@ public class PenguinMasterSettingsPage : SettingsPageBase
     // 更新公告数据（版本从新到旧）
     private static readonly (string Version, string[] Items)[] Changelog =
     {
+        ("1.2.6", new[]
+        {
+            "图标动画区块仅在「弹入弹出」「滑入滑出」时显示，设置页默认值同步该逻辑。",
+            "缩小成图标改为三选一：无、弹入时缩小成图标、弹入和弹出时都缩小成小图标。",
+            "图标库改用 ClassIsland 官方图标接口，支持搜索与本地图片。",
+            "关闭应用与息屏改为原版 HTA 字节级内嵌并可见启动，修复脚本不执行的问题。"
+        }),
         ("1.2.5", new[]
         {
             "修正圆圈动画仅在弹入弹出、滑入滑出时显示。",
@@ -206,41 +213,44 @@ public class PenguinMasterSettingsPage : SettingsPageBase
         };
         panel.Children.Add(Row("提醒位置", position));
 
-        var shrinkIn = new CheckBox { Content = "弹入时缩小成圆圈", IsChecked = _settings.ReminderShrinkToCircle };
-        var shrinkOut = new CheckBox { Content = "弹出时缩小成圆圈", IsChecked = _settings.ReminderShrinkOnExit };
-        panel.Children.Add(shrinkIn);
-        panel.Children.Add(shrinkOut);
+        // 图标动画区块：仅选择「弹入弹出」或「滑入滑出」时显示
+        var circlePanel = new StackPanel { Spacing = 8 };
+        circlePanel.Children.Add(new TextBlock
+        {
+            Text = "图标动画", FontSize = 15, FontWeight = FontWeight.SemiBold,
+            Margin = new Thickness(0, 10, 0, 2)
+        });
+        circlePanel.Children.Add(new TextBlock
+        {
+            Text = "仅弹入弹出、滑入滑出有效", FontSize = 12, Foreground = Brushes.Gray
+        });
 
-        var iconCombo = new ComboBox
+        var shrinkMode = new ComboBox
         {
-            Width = 200,
-            ItemsSource = AdvancedReminderSettingsControl.Icons.Select(i => i.Label).ToArray()
+            Width = 260,
+            ItemsSource = new[] { "无", "弹入时缩小成图标", "弹入和弹出时都缩小成小图标" },
+            SelectedIndex = _settings.ReminderShrinkOnExit ? 2 : (_settings.ReminderShrinkToCircle ? 1 : 0)
         };
-        if (!string.IsNullOrWhiteSpace(_settings.ReminderIconFilePath))
-        {
-            var li = Array.FindIndex(AdvancedReminderSettingsControl.Icons, i => i.Glyph == "__local__");
-            iconCombo.SelectedIndex = li >= 0 ? li : 0;
-        }
-        else
-        {
-            var iconIdx = Array.FindIndex(AdvancedReminderSettingsControl.Icons, i => i.Glyph == (_settings.ReminderIconGlyph ?? ""));
-            iconCombo.SelectedIndex = iconIdx >= 0 ? iconIdx : 0;
-        }
-        panel.Children.Add(Row("圆圈图标", iconCombo));
-        var localIcon = new TextBox
-        {
-            Width = 300, Text = _settings.ReminderIconFilePath ?? string.Empty,
-            Watermark = "本地图片路径，留空用官方图标"
-        };
-        panel.Children.Add(Row("本地图标路径", localIcon));
-        // 图标大小默认等于字体大小，不提供单独设置
+        circlePanel.Children.Add(Row("何时缩小成图标", shrinkMode));
+
+        var iconButton = new IconPickerButton();
+        iconButton.SetChoice(new IconChoice(_settings.ReminderIconGlyph, _settings.ReminderIconFilePath));
+        circlePanel.Children.Add(Row("图标", iconButton));
 
         var contentEffect = new ComboBox
         {
             Width = 160, ItemsSource = new[] { "打字机", "渐显渐出" },
             SelectedIndex = Math.Clamp(_settings.ReminderContentEffect, 0, 1)
         };
-        panel.Children.Add(Row("圆圈展开后内容效果", contentEffect));
+        circlePanel.Children.Add(Row("展开后内容效果", contentEffect));
+        panel.Children.Add(circlePanel);
+
+        void UpdateCircleVisibility()
+        {
+            circlePanel.IsVisible = effect.SelectedIndex == 1 || effect.SelectedIndex == 2;
+        }
+        effect.SelectionChanged += (_, _) => UpdateCircleVisibility();
+        UpdateCircleVisibility();
 
         var status = new TextBlock { Foreground = Brushes.Gray, FontSize = 12 };
         var save = new Button { Content = "保存默认值", Width = 120, HorizontalAlignment = HorizontalAlignment.Left };
@@ -258,13 +268,11 @@ public class PenguinMasterSettingsPage : SettingsPageBase
                 Math.Clamp(font.SelectedIndex, 0, AdvancedReminderSettingsControl.Fonts.Length - 1)].Family;
             _settings.ReminderFontSize = (int)Math.Round(fontSize.Value);
             _settings.ReminderPosition = position.SelectedIndex;
-            _settings.ReminderShrinkToCircle = shrinkIn.IsChecked == true;
-            _settings.ReminderShrinkOnExit = shrinkOut.IsChecked == true;
-            var iconGlyph = AdvancedReminderSettingsControl.Icons[
-                Math.Clamp(iconCombo.SelectedIndex, 0, AdvancedReminderSettingsControl.Icons.Length - 1)].Glyph;
-            _settings.ReminderIconFilePath = localIcon.Text ?? string.Empty;
-            _settings.ReminderIconGlyph = string.IsNullOrWhiteSpace(_settings.ReminderIconFilePath)
-                ? (iconGlyph == "__local__" ? "default" : iconGlyph) : iconGlyph;
+            var shrink = Math.Clamp(shrinkMode.SelectedIndex, 0, 2);
+            _settings.ReminderShrinkToCircle = shrink >= 1;
+            _settings.ReminderShrinkOnExit = shrink >= 2;
+            _settings.ReminderIconGlyph = iconButton.Choice.Glyph;
+            _settings.ReminderIconFilePath = iconButton.Choice.FilePath;
             _settings.ReminderIconSize = (int)Math.Round(fontSize.Value);
             _settings.ReminderContentEffect = contentEffect.SelectedIndex;
             PluginSettingsService.Save(_settings);

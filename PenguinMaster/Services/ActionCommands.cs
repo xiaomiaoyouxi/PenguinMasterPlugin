@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text;
 
 namespace PenguinMaster.Services;
@@ -5,85 +6,118 @@ namespace PenguinMaster.Services;
 /// <summary>
 /// 关闭应用 / 息屏动作脚本。
 ///
-/// 关键修复：不再通过 mshta 启动 HTA（该链路在 ClassIsland 进程环境下不稳定，
-/// 表现为"双击 HTA 能执行、插件触发却无效"）。改为生成自包含的内联 PowerShell
-/// 脚本，直接调用系统 API / powercfg 完成动作，不依赖任何图形窗口或前台焦点。
+/// 关键修复：直接内嵌用户桌面验证过的原版 HTA 字节（GB2312），不经过任何文本转码。
+/// 运行时以 Base64 传入 PowerShell，在 %TEMP% 还原出与原文件逐字节一致的 HTA，
+/// 再以可见窗口方式启动 mshta.exe（不能带 -WindowStyle Hidden / CreateNoWindow，
+/// 否则 HTA 的倒计时窗口与强制置顶逻辑无法生效）。
+/// 若 mshta.exe 启动失败，则退回等价的内联 PowerShell 逻辑；全过程写入日志便于排查。
 /// </summary>
 public static class ActionCommands
 {
-    private static string Header() =>
-        "$ErrorActionPreference = 'SilentlyContinue';\n";
+    private const string CloseAsset = "PenguinMaster.Assets.close.hta";
+    private const string ScreenOffAsset = "PenguinMaster.Assets.screenoff.hta";
 
-    /// <summary>
-    /// 关闭应用：结束所有带可见窗口的用户程序，
-    /// 排除桌面壳、ClassIsland 自身、系统进程与希沃相关进程。
-    /// </summary>
-    private static string CloseAppsBody() =>
-        "$keep = @('explorer','ClassIsland','ClassIsland.Desktop','dwm','winlogon','csrss','lsass'," +
-        "'services','System','sihost','ApplicationFrameHost','ShellExperienceHost','SearchHost'," +
-        "'StartMenuExperienceHost','TextInputHost','LockApp','LogonUI','powershell','pwsh','cmd'," +
-        "'conhost','WindowsTerminal','mshta');\n" +
-        "Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and -not [string]::IsNullOrWhiteSpace($_.MainWindowTitle) } | " +
-        "Where-Object { $keep -notcontains $_.Name -and $_.Name -notlike '*seewo*' -and $_.Name -notlike '*classin*' } | " +
-        "Stop-Process -Force -ErrorAction SilentlyContinue;\n";
+    private static string LogFunc(string tag) =>
+        "function PM-Log($m) { try { Add-Content -LiteralPath (Join-Path $env:TEMP 'penguinmaster_actions.log') " +
+        "-Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' [" + tag + "] ' + $m) -Encoding UTF8 } catch {} }\n";
 
-    /// <summary>
-    /// 息屏：临时把当前电源计划「关闭显示器」超时设为 2 秒并应用，
-    /// 再启动一个隐藏的独立进程在稍后恢复原值。
-    /// </summary>
-    private static string ScreenOffBody()
+    private static string ReadEmbeddedBase64(string name)
     {
+        var asm = typeof(ActionCommands).Assembly;
+        using var stream = asm.GetManifestResourceStream(name)
+            ?? throw new InvalidOperationException($"缺少内嵌资源：{name}");
+        using var ms = new MemoryStream();
+        stream.CopyTo(ms);
+        return Convert.ToBase64String(ms.ToArray());
+    }
+
+    private static string HtaLaunch(string assetName, string fileName, string tag, bool waitExit)
+    {
+        var b64 = ReadEmbeddedBase64(assetName);
         var sb = new StringBuilder();
-        sb.AppendLine("$out = powercfg /query SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 2>&1 | Out-String;");
-        // 兼容中文与英文 Windows 的 powercfg 输出标签
-        sb.AppendLine("$acM = [regex]::Match($out, '(Current AC Power Setting Index|当前交流电源设置索引):\\s*0x([0-9a-fA-F]+)');");
-        sb.AppendLine("$dcM = [regex]::Match($out, '(Current DC Power Setting Index|当前直流电源设置索引):\\s*0x([0-9a-fA-F]+)');");
-        sb.AppendLine("$ac = 1800; $dc = 1800;");
-        sb.AppendLine("if ($acM.Success) { $ac = [Convert]::ToInt32($acM.Groups[2].Value,16) };");
-        sb.AppendLine("if ($dcM.Success) { $dc = [Convert]::ToInt32($dcM.Groups[2].Value,16) };");
-        sb.AppendLine("if ($ac -lt 10 -or $dc -lt 10) {");
-        sb.AppendLine("  powercfg /setacvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 1800;");
-        sb.AppendLine("  powercfg /setdcvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 1800;");
-        sb.AppendLine("  powercfg /setactive SCHEME_CURRENT;");
-        sb.AppendLine("} else {");
-        sb.AppendLine("  powercfg /setacvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 2;");
-        sb.AppendLine("  powercfg /setdcvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 2;");
-        sb.AppendLine("  powercfg /setactive SCHEME_CURRENT;");
-        // 启动独立隐藏进程，延时恢复原超时值。用 Base64 编码命令避免引号转义问题。
-        sb.AppendLine("  $restore = 'powercfg /setacvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE ' + $ac + '; powercfg /setdcvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE ' + $dc + '; powercfg /setactive SCHEME_CURRENT';");
-        sb.AppendLine("  $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($restore));");
-        sb.AppendLine("  $delay = 'Start-Sleep -Seconds 6; ' + $restore;");
-        sb.AppendLine("  $enc2 = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($delay));");
-        sb.AppendLine("  Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-WindowStyle','Hidden','-EncodedCommand',$enc2 | Out-Null;");
+        sb.AppendLine("$ErrorActionPreference = 'SilentlyContinue';");
+        sb.Append(LogFunc(tag));
+        sb.AppendLine("PM-Log 'triggered';");
+        sb.AppendLine($"$b64 = '{b64}';");
+        sb.AppendLine("$bytes = [Convert]::FromBase64String($b64);");
+        sb.AppendLine($"$hta = Join-Path $env:TEMP '{fileName}';");
+        sb.AppendLine("[IO.File]::WriteAllBytes($hta, $bytes);");
+        sb.AppendLine("try {");
+        sb.AppendLine("  $p = Start-Process -FilePath 'mshta.exe' -ArgumentList ('\"' + $hta + '\"') -PassThru;");
+        sb.AppendLine("  PM-Log ('mshta started pid=' + $p.Id);");
+        if (waitExit)
+        {
+            sb.AppendLine("  if ($p) { $p.WaitForExit(); PM-Log 'mshta exited'; }");
+        }
+        sb.AppendLine("} catch {");
+        sb.AppendLine("  PM-Log ('mshta failed: ' + $_.Exception.Message + '; fallback to PowerShell');");
+        sb.Append(FallbackBody(tag));
         sb.AppendLine("}");
         return sb.ToString();
     }
 
-    public static string CloseApps() => Header() + CloseAppsBody();
+    /// <summary>与 关闭.hta 中 KillApps 等价的兜底逻辑。</summary>
+    private static string CloseAppsFallback() =>
+        "$trayList = @('DingTalk','WeChat','WXWork','EasiNote');\n" +
+        "Get-Process | Where-Object { ($_.MainWindowTitle -ne '') -or ($_.Name -in $trayList) } | " +
+        "Where-Object { $_.Name -notin @('explorer','mshta','ClassIsland','ClassIsland.Desktop') " +
+        "-and $_.Name -notlike '*seewo*' -and $_.Name -notlike '*classin*' } | " +
+        "Stop-Process -Force -ErrorAction SilentlyContinue;\n" +
+        "PM-Log 'close apps fallback done';\n";
 
-    public static string ScreenOff() => Header() + ScreenOffBody();
+    /// <summary>与 息屏.hta 中 RunTask/RestoreSettings 等价的兜底逻辑。</summary>
+    private static string ScreenOffFallback() =>
+        "$out = powercfg /query SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 2>&1 | Out-String;\n" +
+        "$times = [regex]::Matches($out, '[0-9]{2}:[0-9]{2}:[0-9]{2}');\n" +
+        "function PM-TimeToSec($s) { $p = $s.Split(':'); return [int]$p[0]*3600 + [int]$p[1]*60 + [int]$p[2] }\n" +
+        "$acM = [regex]::Match($out, '(?:Current AC Power Setting Index|当前交流电源设置索引)\\s*:\\s*0x([0-9a-fA-F]+)');\n" +
+        "$dcM = [regex]::Match($out, '(?:Current DC Power Setting Index|当前直流电源设置索引)\\s*:\\s*0x([0-9a-fA-F]+)');\n" +
+        "$ac = if ($times.Count -ge 1) { PM-TimeToSec $times[0].Value } elseif ($acM.Success) { [Convert]::ToInt32($acM.Groups[1].Value,16) } else { 1800 };\n" +
+        "$dc = if ($times.Count -ge 2) { PM-TimeToSec $times[1].Value } elseif ($dcM.Success) { [Convert]::ToInt32($dcM.Groups[1].Value,16) } else { 1800 };\n" +
+        "PM-Log ('original idle ac=' + $ac + ' dc=' + $dc);\n" +
+        "if ($ac -lt 10 -or $dc -lt 10) {\n" +
+        "  powercfg /setacvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 1800;\n" +
+        "  powercfg /setdcvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 1800;\n" +
+        "  powercfg /setactive SCHEME_CURRENT;\n" +
+        "  PM-Log 'original timeout too small; reset to 1800';\n" +
+        "} else {\n" +
+        "  powercfg /setacvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 2;\n" +
+        "  powercfg /setdcvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 2;\n" +
+        "  powercfg /setactive SCHEME_CURRENT;\n" +
+        "  PM-Log 'display idle set to 2s';\n" +
+        "  $restore = 'powercfg /setacvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE ' + $ac + '; ' +\n" +
+        "             'powercfg /setdcvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE ' + $dc + '; ' +\n" +
+        "             'powercfg /setactive SCHEME_CURRENT';\n" +
+        "  $delay = 'Start-Sleep -Milliseconds 5500; ' + $restore;\n" +
+        "  $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($delay));\n" +
+        "  Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-WindowStyle','Hidden','-EncodedCommand',$enc | Out-Null;\n" +
+        "}\n";
 
-    public static string CloseAppsAndScreenOff()
+    private static string FallbackBody(string tag) => tag switch
     {
-        var sb = new StringBuilder();
-        sb.Append(Header());
-        sb.Append(CloseAppsBody());
-        sb.AppendLine("Start-Sleep -Seconds 5;");
-        sb.Append(ScreenOffBody());
-        return sb.ToString();
-    }
+        "close" => CloseAppsFallback(),
+        "screenoff" => ScreenOffFallback(),
+        _ => CloseAppsFallback() + "Start-Sleep -Seconds 5;\n" + ScreenOffFallback()
+    };
 
-    /// <summary>
-    /// 立即执行内联脚本（供"立即关闭应用 / 立即息屏"行动使用）。
-    /// 写入临时 .ps1 再用 -File 执行，避免命令行转义问题。
-    /// </summary>
+    public static string CloseApps() => HtaLaunch(CloseAsset, "penguinmaster_close.hta", "close", false);
+
+    public static string ScreenOff() => HtaLaunch(ScreenOffAsset, "penguinmaster_screenoff.hta", "screenoff", false);
+
+    public static string CloseAppsAndScreenOff() =>
+        HtaLaunch(CloseAsset, "penguinmaster_close.hta", "close_and_screenoff", true) +
+        HtaLaunch(ScreenOffAsset, "penguinmaster_screenoff.hta", "close_and_screenoff", false);
+
+    /// <summary>立即执行内联脚本（供「立即关闭应用 / 立即息屏」行动使用）。</summary>
     private static void RunNow(string body)
     {
         try
         {
-            var script = Header() + body;
+            var script = "$ErrorActionPreference = 'SilentlyContinue';\n" + body;
             var scriptPath = Path.Combine(Path.GetTempPath(), $"penguinmaster_now_{Guid.NewGuid():N}.ps1");
-            File.WriteAllText(scriptPath, script, Encoding.UTF8);
+            // UTF-8 with BOM：Windows PowerShell 5.1 读取无 BOM 的 .ps1 时会按 GB2312 解码，
+            // 导致脚本中的中文字面量（powercfg 中文标签）变成乱码。
+            File.WriteAllText(scriptPath, script, new UTF8Encoding(true));
             var psi = new System.Diagnostics.ProcessStartInfo
             {
                 FileName = "powershell.exe",
@@ -97,6 +131,6 @@ public static class ActionCommands
         catch { /* 静默失败 */ }
     }
 
-    public static void CloseAppsNow() => RunNow(CloseAppsBody());
-    public static void ScreenOffNow() => RunNow(ScreenOffBody());
+    public static void CloseAppsNow() => RunNow(CloseApps());
+    public static void ScreenOffNow() => RunNow(ScreenOff());
 }
