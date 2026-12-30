@@ -26,6 +26,10 @@ public class PenguinMasterSettingsPage : SettingsPageBase
     // 更新公告数据（版本从新到旧，日期为对应版本的发布日期）
     private static readonly (string Version, string Date, string[] Items)[] Changelog =
     {
+        ("1.2.10", "2026-12-30", new[]
+        {
+            "设置页顶部宣传栏文案调整为「今日推荐」。"
+        }),
         ("1.2.9", "2026-12-29", new[]
         {
             "设置页顶部新增官网宣传栏，提供「进入官网」与「立即下载」按钮。",
@@ -158,11 +162,11 @@ public class PenguinMasterSettingsPage : SettingsPageBase
         var left = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         left.Children.Add(new TextBlock
         {
-            Text = "企鹅大师官网", FontSize = 16, FontWeight = FontWeight.SemiBold
+            Text = "今日推荐", FontSize = 16, FontWeight = FontWeight.SemiBold
         });
         left.Children.Add(new TextBlock
         {
-            Text = OfficialSiteUrl + "  ·  获取最新版本与安装程序",
+            Text = "企鹅大师格式转换器 · 当前内容仅为推销广告，内容可能略有偏差~",
             FontSize = 12, Opacity = 0.8, TextWrapping = TextWrapping.Wrap
         });
 
