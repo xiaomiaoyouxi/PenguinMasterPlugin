@@ -29,8 +29,7 @@ public class AdvancedScreenOffAction : ActionBase<TimedActionSettings>
             "screenoff",
             "息屏",
             "让屏幕熄屏",
-            () => { },
-            ActionCommands.ScreenOff());
+            () => SystemActionService.ScreenOff());
 
         await controller.StartAsync(seconds);
         await base.OnInvoke();

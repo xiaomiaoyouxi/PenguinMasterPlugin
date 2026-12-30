@@ -20,7 +20,7 @@ public class ImmediateCloseAppsAction : ActionBase
 
     protected override Task OnInvoke()
     {
-        ActionCommands.CloseAppsNow();
+        _ = Task.Run(() => SystemActionService.CloseApps());
         _logger.LogInformation("[企鹅大师] 已触发立即关闭应用。");
         return base.OnInvoke();
     }

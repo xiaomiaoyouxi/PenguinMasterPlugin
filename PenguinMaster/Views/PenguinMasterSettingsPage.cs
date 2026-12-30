@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -25,6 +26,11 @@ public class PenguinMasterSettingsPage : SettingsPageBase
     // 更新公告数据（版本从新到旧，日期为对应版本的发布日期）
     private static readonly (string Version, string Date, string[] Items)[] Changelog =
     {
+        ("1.2.9", "2026-12-29", new[]
+        {
+            "设置页顶部新增官网宣传栏，提供「进入官网」与「立即下载」按钮。",
+            "关闭应用与息屏改为插件原生执行，不再依赖 mshta 与外部脚本，修复功能无法实现的问题。"
+        }),
         ("1.2.8", "2026-12-25", new[]
         {
             "更新公告为每个版本增加更新时间。"
@@ -136,7 +142,77 @@ public class PenguinMasterSettingsPage : SettingsPageBase
         tabs.Items.Add(new TabItem { Header = "功能使用方法", Content = BuildGuideTab() });
         tabs.Items.Add(new TabItem { Header = "联系作者", Content = BuildContactTab() });
 
-        Content = tabs;
+        var root = new DockPanel { LastChildFill = true };
+        var banner = BuildPromoBanner();
+        DockPanel.SetDock(banner, Dock.Top);
+        root.Children.Add(banner);
+        root.Children.Add(tabs);
+        Content = root;
+    }
+
+    private const string OfficialSiteUrl = "https://penguin-master.pages.dev/";
+    private const string OfficialDownloadUrl = "https://penguin-master.pages.dev/dl/setup.exe";
+
+    private static Control BuildPromoBanner()
+    {
+        var left = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        left.Children.Add(new TextBlock
+        {
+            Text = "企鹅大师官网", FontSize = 16, FontWeight = FontWeight.SemiBold
+        });
+        left.Children.Add(new TextBlock
+        {
+            Text = OfficialSiteUrl + "  ·  获取最新版本与安装程序",
+            FontSize = 12, Opacity = 0.8, TextWrapping = TextWrapping.Wrap
+        });
+
+        var siteBtn = new Button { Content = "进入官网", Width = 100, Height = 32 };
+        siteBtn.Click += (_, _) => OpenUrl(OfficialSiteUrl);
+        var downloadBtn = new Button { Content = "立即下载", Width = 100, Height = 32 };
+        downloadBtn.Classes.Add("accent");
+        downloadBtn.Click += (_, _) => OpenUrl(OfficialDownloadUrl);
+
+        var right = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 10,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        right.Children.Add(siteBtn);
+        right.Children.Add(downloadBtn);
+
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        Grid.SetColumn(left, 0);
+        Grid.SetColumn(right, 1);
+        grid.Children.Add(left);
+        grid.Children.Add(right);
+
+        return new Border
+        {
+            Padding = new Thickness(16, 12),
+            Margin = new Thickness(12, 12, 12, 4),
+            CornerRadius = new CornerRadius(8),
+            Background = new SolidColorBrush(Color.FromArgb(28, 0, 120, 212)),
+            Child = grid
+        };
+    }
+
+    private static void OpenUrl(string url)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo("cmd", $"/c start \"\" \"{url}\"")
+                {
+                    UseShellExecute = false, CreateNoWindow = true
+                });
+            }
+            catch { }
+        }
     }
 
     private Control BuildDefaultsTab()
@@ -405,7 +481,7 @@ public class PenguinMasterSettingsPage : SettingsPageBase
         panel.Children.Add(Section("监测触发器"));
         panel.Children.Add(Para("在自动化最上方的触发器中选择「距离下课还剩__秒」或「距离上课还剩__秒」，填入秒数。当课表剩余时间达到该阈值时自动触发后续行动。"));
         panel.Children.Add(Section("注意事项"));
-        panel.Children.Add(Para("息屏功能通过修改电源计划实现，建议以管理员身份运行 ClassIsland；关闭应用与息屏使用插件内无窗口脚本，部分安全软件可能拦截，请添加信任。"));
+        panel.Children.Add(Para("息屏功能通过临时修改电源计划并立即请求显示器休眠实现；关闭应用与息屏由插件原生执行，无需外部脚本。若执行异常，可查看 %TEMP%\\penguinmaster_actions.log 日志定位。"));
         scroll.Content = panel;
         return scroll;
     }

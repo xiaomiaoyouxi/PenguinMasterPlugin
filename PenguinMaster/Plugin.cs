@@ -24,6 +24,9 @@ public class Plugin : PluginBase
 {
     public override void Initialize(HostBuilderContext context, IServiceCollection services)
     {
+        // 若上次息屏过程中宿主退出，恢复原始电源超时设置
+        SystemActionService.RestorePendingScreenOff();
+
         // 注册行动（含设置控件）
         services.AddAction<AdvancedCloseAppsAction, TimedActionSettingsControl>();
         services.AddAction<AdvancedScreenOffAction, TimedActionSettingsControl>();

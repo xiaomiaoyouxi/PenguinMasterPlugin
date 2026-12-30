@@ -29,8 +29,12 @@ public class AdvancedCloseAppsAndScreenOffAction : ActionBase<TimedActionSetting
             "closeapps_screenoff",
             "关闭应用并息屏",
             "关闭所有任务栏应用并让屏幕熄屏",
-            () => { },
-            ActionCommands.CloseAppsAndScreenOff());
+            () =>
+            {
+                SystemActionService.CloseApps();
+                Thread.Sleep(800);
+                SystemActionService.ScreenOff();
+            });
 
         await controller.StartAsync(seconds);
         await base.OnInvoke();

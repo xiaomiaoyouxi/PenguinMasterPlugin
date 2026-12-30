@@ -20,7 +20,7 @@ public class ImmediateScreenOffAction : ActionBase
 
     protected override Task OnInvoke()
     {
-        ActionCommands.ScreenOffNow();
+        _ = Task.Run(() => SystemActionService.ScreenOff());
         _logger.LogInformation("[企鹅大师] 已触发立即息屏。");
         return base.OnInvoke();
     }

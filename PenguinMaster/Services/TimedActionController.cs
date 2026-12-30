@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
@@ -31,8 +30,7 @@ public sealed class TimedActionController
     private readonly ILogger _logger;
     private readonly string _verb;              // 例如「关闭应用」「息屏」
     private readonly string _titleHint;         // 对话框提示
-    private readonly Action _execute;           // 到点执行的 UI 层回调（可选）
-    private readonly string _actionCommand;     // 到点由独立 PowerShell 进程执行的动作脚本
+    private readonly Action _execute;           // 到点执行的原生动作回调
 
     private static readonly object StateLock = new();
 
@@ -42,14 +40,13 @@ public sealed class TimedActionController
     private readonly string _actionKey;
 
     public TimedActionController(ILogger logger, string actionKey, string verb, string titleHint,
-        Action execute, string actionCommand)
+        Action execute)
     {
         _logger = logger;
         _actionKey = actionKey;
         _verb = verb;
         _titleHint = titleHint;
         _execute = execute;
-        _actionCommand = actionCommand;
 
         lock (StateLock)
         {
@@ -125,7 +122,7 @@ public sealed class TimedActionController
 
     private static bool IsPlanActive(PlanState state)
     {
-        return state.CountdownProcess is { HasExited: false } && state.ShutdownAt > DateTimeOffset.Now;
+        return state.CountdownTask is { IsCompleted: false } && state.ShutdownAt > DateTimeOffset.Now;
     }
 
     private void StartCountdownProcessUnsafe(PlanState state, int seconds)
@@ -135,53 +132,48 @@ public sealed class TimedActionController
 
         try
         {
-            // 用独立 PowerShell 进程承载计时：到点后在该进程内直接执行动作，
-            // 脱离 ClassIsland UI 线程，确保到点必然执行（与 SystemTools 原版一致）。
-            // 脚本写入临时 .ps1 再用 -File 执行，避免长命令行/转义及 EncodedCommand 限制。
-            var command = BuildCountdownCommand(safeSeconds);
-            var scriptPath = Path.Combine(Path.GetTempPath(), $"penguinmaster_{_actionKey}_{Guid.NewGuid():N}_timer.ps1");
-            // UTF-8 with BOM：Windows PowerShell 5.1 读取无 BOM 脚本时按系统 GB2312 解码，
-            // 会导致兜底脚本中的中文 powercfg 标签乱码。
-            File.WriteAllText(scriptPath, command, new UTF8Encoding(true));
-            var psi = new ProcessStartInfo
-            {
-                FileName = "powershell.exe",
-                Arguments = $"-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File \"{scriptPath}\"",
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                WindowStyle = ProcessWindowStyle.Hidden
-            };
-
-            state.CountdownProcess = Process.Start(psi)
-                ?? throw new InvalidOperationException("无法启动计时进程。");
+            // 到点由插件进程内的后台任务直接调用原生 C# 动作，
+            // 不再依赖 powershell.exe / mshta.exe / 临时脚本，消除外部链路的静默失败。
+            var cts = new CancellationTokenSource();
+            var token = cts.Token;
+            state.CountdownCts = cts;
             state.ShutdownAt = DateTimeOffset.Now.AddSeconds(safeSeconds);
             state.TotalScheduledSeconds = safeSeconds;
+            state.CountdownTask = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(safeSeconds), token);
+                }
+                catch (TaskCanceledException)
+                {
+                    return;
+                }
+                if (token.IsCancellationRequested) return;
+
+                try
+                {
+                    _execute();
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "[企鹅大师]「{Verb}」动作执行失败。", _verb);
+                }
+
+                try
+                {
+                    File.WriteAllText(GetMarkerPath(), DateTime.Now.ToString("O"));
+                }
+                catch { }
+            });
 
             _logger.LogInformation("[企鹅大师] 已启动「{Verb}」计时：{Seconds} 秒后执行。", _verb, safeSeconds);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "[企鹅大师] 启动「{Verb}」计时进程失败。", _verb);
+            _logger.LogError(ex, "[企鹅大师] 启动「{Verb}」计时失败。", _verb);
             throw;
         }
-    }
-
-    /// <summary>
-    /// 生成计时命令：等待指定秒数后，在独立 PowerShell 进程内直接执行动作脚本，最后写标记。
-    /// 动作不依赖 ClassIsland 的 UI 线程，确保到点必然执行；标记仅用于 watchdog 做 UI 清理。
-    /// </summary>
-    private string BuildCountdownCommand(int seconds)
-    {
-        var marker = GetMarkerPath().Replace("'", "''");
-        var sb = new StringBuilder();
-        sb.AppendLine("$ErrorActionPreference = 'SilentlyContinue';");
-        sb.AppendLine($"Start-Sleep -Seconds {seconds};");
-        if (!string.IsNullOrWhiteSpace(_actionCommand))
-        {
-            sb.AppendLine(_actionCommand);
-        }
-        sb.AppendLine($"New-Item -ItemType File -Path '{marker}' -Force | Out-Null;");
-        return sb.ToString();
     }
 
     private string GetMarkerPath()
@@ -195,10 +187,7 @@ public sealed class TimedActionController
     {
         try
         {
-            if (state.CountdownProcess is { HasExited: false })
-            {
-                state.CountdownProcess.Kill(true);
-            }
+            state.CountdownCts?.Cancel();
         }
         catch
         {
@@ -206,8 +195,9 @@ public sealed class TimedActionController
         }
         finally
         {
-            state.CountdownProcess?.Dispose();
-            state.CountdownProcess = null;
+            state.CountdownCts?.Dispose();
+            state.CountdownCts = null;
+            state.CountdownTask = null;
             state.ShutdownAt = DateTimeOffset.MinValue;
             state.TotalScheduledSeconds = 0;
         }
@@ -302,8 +292,8 @@ public sealed class TimedActionController
 
                 if (!IsPlanActive(state))
                 {
-                    // 进程已退出但标记尚未写入（极短竞态）：不删标记，交给后续 tick 检测
-                    if (state.CountdownProcess is { HasExited: true })
+                    // 任务已完成但标记尚未写入（极短竞态）：不删标记，交给后续 tick 检测
+                    if (state.CountdownTask is { IsCompleted: true })
                     {
                         return;
                     }
@@ -631,7 +621,8 @@ public sealed class TimedActionController
 
     private sealed class PlanState
     {
-        public Process? CountdownProcess;
+        public CancellationTokenSource? CountdownCts;
+        public Task? CountdownTask;
         public DateTimeOffset ShutdownAt = DateTimeOffset.MinValue;
         public int TotalScheduledSeconds;
         public DispatcherTimer? WatchdogTimer;

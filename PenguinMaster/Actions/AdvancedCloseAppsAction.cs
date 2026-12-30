@@ -29,8 +29,7 @@ public class AdvancedCloseAppsAction : ActionBase<TimedActionSettings>
             "closeapps",
             "关闭应用",
             "关闭所有任务栏应用",
-            () => { },
-            ActionCommands.CloseApps());
+            () => SystemActionService.CloseApps());
 
         await controller.StartAsync(seconds);
         await base.OnInvoke();
