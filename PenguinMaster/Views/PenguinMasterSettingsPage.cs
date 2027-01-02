@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using ClassIsland.Core.Abstractions.Controls;
 using ClassIsland.Core.Attributes;
 using PenguinMaster.Controls;
@@ -26,6 +27,10 @@ public class PenguinMasterSettingsPage : SettingsPageBase
     // 更新公告数据（版本从新到旧，日期为对应版本的发布日期）
     private static readonly (string Version, string Date, string[] Items)[] Changelog =
     {
+        ("1.2.11", "2027-01-02", new[]
+        {
+            "修复更新公告无法滚动的问题，并修正版本下拉快速定位到对应版本标题。"
+        }),
         ("1.2.10", "2026-12-30", new[]
         {
             "设置页顶部宣传栏文案调整为「今日推荐」。"
@@ -399,10 +404,17 @@ public class PenguinMasterSettingsPage : SettingsPageBase
     }
 
     private ScrollViewer? _changelogScroll;
+    private readonly List<Control> _changelogHeaders = new();
 
     private Control BuildChangelogTab()
     {
-        var panel = new StackPanel { Spacing = 10, Margin = new Thickness(12) };
+        // 用 Grid 的 Auto,* 两行约束滚动区高度：垂直 StackPanel 会按无限高度测量子元素，
+        // 导致 ScrollViewer 被撑到全文高度而无法滚动。
+        var root = new Grid
+        {
+            RowDefinitions = new RowDefinitions("Auto,*"),
+            Margin = new Thickness(12)
+        };
         _versionCombo = new ComboBox
         {
             Width = 180,
@@ -412,41 +424,43 @@ public class PenguinMasterSettingsPage : SettingsPageBase
         _versionCombo.SelectionChanged += (_, _) =>
         {
             // 版本切换仅用于快速定位：滚动到对应版本标题
-            if (_changelogPanel is null || _changelogScroll is null) return;
-            var idx = Math.Clamp(_versionCombo.SelectedIndex, 0, Changelog.Length - 1);
-            if (idx < _changelogPanel.Children.Count &&
-                _changelogPanel.Children[idx] is Control header)
+            var idx = Math.Clamp(_versionCombo.SelectedIndex, 0, _changelogHeaders.Count - 1);
+            if (idx < 0) return;
+            var header = _changelogHeaders[idx];
+            Dispatcher.UIThread.Post(() =>
             {
-                var offset = header.Bounds.Top;
-                _changelogScroll.Offset = new Vector(_changelogScroll.Offset.X, Math.Max(0, offset));
-            }
+                if (_changelogScroll is null) return;
+                _changelogScroll.Offset = new Vector(_changelogScroll.Offset.X, Math.Max(0, header.Bounds.Top));
+            });
         };
-        panel.Children.Add(new StackPanel
+        var topBar = new StackPanel
         {
-            Orientation = Orientation.Horizontal, Spacing = 10,
+            Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 0, 0, 10),
             Children = { new TextBlock { Text = "快速定位：", VerticalAlignment = VerticalAlignment.Center }, _versionCombo }
-        });
+        };
+        Grid.SetRow(topBar, 0);
+        root.Children.Add(topBar);
+
         _changelogPanel = new StackPanel { Spacing = 6 };
-        // 高度自适应窗口，不再固定 480
         _changelogScroll = new ScrollViewer
         {
-            Content = _changelogPanel,
-            VerticalAlignment = VerticalAlignment.Stretch,
-            HorizontalAlignment = HorizontalAlignment.Stretch
+            Content = _changelogPanel
         };
-        panel.Children.Add(_changelogScroll);
+        Grid.SetRow(_changelogScroll, 1);
+        root.Children.Add(_changelogScroll);
         RenderChangelog();
-        return panel;
+        return root;
     }
 
     private void RenderChangelog()
     {
         if (_changelogPanel is null) return;
         _changelogPanel.Children.Clear();
+        _changelogHeaders.Clear();
         // 从新到旧列出所有版本；每个版本一个标题 + 若干条目
         foreach (var (version, date, items) in Changelog)
         {
-            _changelogPanel.Children.Add(new StackPanel
+            var header = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
                 Spacing = 10,
@@ -464,7 +478,9 @@ public class PenguinMasterSettingsPage : SettingsPageBase
                         VerticalAlignment = VerticalAlignment.Center
                     }
                 }
-            });
+            };
+            _changelogHeaders.Add(header);
+            _changelogPanel.Children.Add(header);
             foreach (var item in items)
                 _changelogPanel.Children.Add(Para("• " + item));
         }
